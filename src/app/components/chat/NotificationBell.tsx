@@ -1,15 +1,25 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Bell, X } from 'lucide-react';
+import { Bell, Megaphone, X } from 'lucide-react';
 import MemberBadges from '@/app/components/MemberBadges';
 import UserAvatar from '@/app/components/UserAvatar';
 import { RoomGlyph, type ChatRoomInfo, type Contact, type RoomNotificationSummary } from './types';
+
+export interface BroadcastNoticeItem {
+  id: string;
+  title: string;
+  body: string;
+  sentByUsername: string;
+  sentByRoleLabel?: string;
+  sentAt?: string;
+}
 
 interface NotificationBellProps {
   unreadTotal: number;
   unreadContacts: Contact[];
   unreadRooms: Array<{ room: ChatRoomInfo; summary: RoomNotificationSummary }>;
+  announcements?: BroadcastNoticeItem[];
   contacts: Contact[];
   embedded?: boolean;
   hasHeader?: boolean;
@@ -20,6 +30,7 @@ interface NotificationBellProps {
   onCloseNotif: () => void;
   onOpenConversation: (contact: Contact) => void;
   onOpenRoom: (room: ChatRoomInfo) => void;
+  onDismissAnnouncement?: (id: string) => void;
   onClearAll: () => void;
 }
 
@@ -27,6 +38,7 @@ export default function NotificationBell({
   unreadTotal,
   unreadContacts,
   unreadRooms,
+  announcements = [],
   contacts,
   embedded = false,
   hasHeader = false,
@@ -37,10 +49,11 @@ export default function NotificationBell({
   onCloseNotif,
   onOpenConversation,
   onOpenRoom,
+  onDismissAnnouncement,
   onClearAll,
 }: NotificationBellProps) {
   const roomUnreadTotal = unreadRooms.reduce((sum, item) => sum + item.summary.unreadCount, 0);
-  const totalCount = unreadTotal + roomUnreadTotal;
+  const totalCount = unreadTotal + roomUnreadTotal + announcements.length;
   const [wobbling, setWobbling] = useState(false);
   const prevCountRef = useRef(0);
 
@@ -88,7 +101,9 @@ export default function NotificationBell({
         <div
           role="dialog"
           aria-label="Unread notifications"
-          className={`notification-popover ios-glass-popover absolute right-0 z-40 w-[min(88vw,320px)] overflow-hidden rounded-2xl p-1.5 ${
+          className={`notification-popover ios-glass-popover absolute right-0 z-40 overflow-hidden rounded-2xl p-1.5 ${
+            announcements.length > 0 ? 'w-[min(92vw,368px)]' : 'w-[min(88vw,320px)]'
+          } ${
             embedded ? 'top-11' : 'mt-2'
           }`}
         >
@@ -106,6 +121,50 @@ export default function NotificationBell({
             </button>
           </div>
           <div className="max-h-80 space-y-1.5 overflow-y-auto px-0.5">
+            {announcements.length > 0 && (
+              <div className="space-y-1.5 pb-1">
+                <p className="px-2 pt-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                  Announcements
+                </p>
+                {announcements.map(item => (
+                  <div
+                    key={`broadcast:${item.id}`}
+                    className="notification-broadcast-card relative flex items-start gap-2.5 overflow-hidden rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3"
+                  >
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[var(--accent-border)] bg-[var(--surface-primary)] text-[var(--accent-text)]">
+                      <Megaphone className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-xs font-semibold text-[var(--text-primary)]">{item.title}</p>
+                        {item.sentByRoleLabel && (
+                          <span className="rounded-[4px] border border-[var(--accent-border)] bg-[var(--surface-primary)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent-text)]">
+                            {item.sentByRoleLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="whitespace-pre-wrap break-words text-[11px] leading-4 text-[var(--text-primary)]/90">
+                        {item.body}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)]">
+                        By <span className="font-medium text-[var(--text-secondary)]">{item.sentByUsername}</span>
+                        {item.sentAt ? ` · ${new Date(item.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </p>
+                    </div>
+                    {onDismissAnnouncement && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissAnnouncement(item.id)}
+                        aria-label="Dismiss announcement"
+                        className="shrink-0 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--surface-primary)] hover:text-[var(--text-primary)]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {unreadRooms.length > 0 && (
               <div className="space-y-1">
                 {unreadContacts.length > 0 && (

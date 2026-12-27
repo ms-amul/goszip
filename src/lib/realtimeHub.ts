@@ -214,6 +214,7 @@ export function broadcastAdminAnnouncement(broadcast: {
   title: string;
   body: string;
   sentByUsername: string;
+  sentByRoleLabel?: string;
   sentAt: string;
 }) {
   for (const peer of localPeers.values()) {

@@ -13,7 +13,7 @@ import {
   useState,
 } from 'react';
 import dynamic from 'next/dynamic';
-import { Bell, Menu, MessageCircle, X } from 'lucide-react';
+import { Menu, MessageCircle } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import { useThemePreference } from '@/app/components/ThemeProvider';
 import { hasAdminAccess, sortUsersByRank } from '@/lib/badges';
@@ -145,12 +145,36 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   } | null>(null);
   const [gamesModalOpen, setGamesModalOpen] = useState(false);
   const [doodleModalOpen, setDoodleModalOpen] = useState(false);
-  const [adminBroadcast, setAdminBroadcast] = useState<{
-    id: string;
-    title: string;
-    body: string;
-    sentByUsername: string;
-  } | null>(null);
+  const [adminBroadcasts, setAdminBroadcasts] = useState<
+    Array<{
+      id: string;
+      title: string;
+      body: string;
+      sentByUsername: string;
+      sentByRoleLabel?: string;
+      sentAt?: string;
+      expiresAt: number;
+    }>
+  >(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('goszip-announcements-v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as Array<{
+        id: string;
+        title: string;
+        body: string;
+        sentByUsername: string;
+        sentByRoleLabel?: string;
+        sentAt?: string;
+        expiresAt: number;
+      }>;
+      const now = Date.now();
+      return Array.isArray(parsed) ? parsed.filter(item => item && item.expiresAt > now) : [];
+    } catch {
+      return [];
+    }
+  });
   const seenBroadcastIdsRef = useRef(new Set<string>());
   const [scribbleEvent, setScribbleEvent] = useState<{
     roomId: string;
@@ -1661,7 +1685,14 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               );
             }
           } else if (message.type === 'admin:broadcast' && message.broadcast) {
-            const b = message.broadcast as { id: string; title: string; body: string; sentByUsername: string };
+            const b = message.broadcast as {
+              id: string;
+              title: string;
+              body: string;
+              sentByUsername: string;
+              sentByRoleLabel?: string;
+              sentAt?: string;
+            };
             let alreadySeen = seenBroadcastIdsRef.current.has(b.id);
             if (!alreadySeen) {
               seenBroadcastIdsRef.current.add(b.id);
@@ -1679,7 +1710,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
             }
             if (!alreadySeen) {
-              setAdminBroadcast(b);
+              const entry = { ...b, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+              setAdminBroadcasts(current => {
+                const now = Date.now();
+                const next = [entry, ...current.filter(item => item.id !== b.id && item.expiresAt > now)].slice(0, 10);
+                try {
+                  localStorage.setItem('goszip-announcements-v1', JSON.stringify(next));
+                } catch {
+                  // Ignore storage restrictions.
+                }
+                return next;
+              });
               playNotificationSound(b.title || 'GosZip Announcement', b.body, `broadcast:${b.id}`, true, {
                 url: '/chat',
               });
@@ -3735,13 +3776,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       !historyLoading &&
       !activeMessages.some(msg => msg.senderId === selectedContact.id)
   );
-  const totalNotificationCount = unreadTotal + unreadRooms.reduce((sum, item) => sum + item.summary.unreadCount, 0);
+  const nowMs = Date.now();
+  const activeAnnouncements = adminBroadcasts.filter(item => item.expiresAt > nowMs);
+  const totalNotificationCount =
+    unreadTotal + unreadRooms.reduce((sum, item) => sum + item.summary.unreadCount, 0) + activeAnnouncements.length;
 
   const renderNotificationBell = (embedded: boolean) => (
     <NotificationBell
       unreadTotal={unreadTotal}
       unreadContacts={unreadContacts}
       unreadRooms={unreadRooms}
+      announcements={activeAnnouncements}
       contacts={contacts}
       embedded={embedded}
       hasHeader={Boolean(selectedContact || selectedRoom)}
@@ -3752,7 +3797,26 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       onCloseNotif={() => setNotifOpen(false)}
       onOpenConversation={sender => void openConversation(sender)}
       onOpenRoom={room => void openRoom(room)}
-      onClearAll={clearAllNotifications}
+      onDismissAnnouncement={id => {
+        setAdminBroadcasts(current => {
+          const next = current.filter(item => item.id !== id && item.expiresAt > Date.now());
+          try {
+            localStorage.setItem('goszip-announcements-v1', JSON.stringify(next));
+          } catch {
+            // Ignore storage restrictions.
+          }
+          return next;
+        });
+      }}
+      onClearAll={() => {
+        setAdminBroadcasts([]);
+        try {
+          localStorage.removeItem('goszip-announcements-v1');
+        } catch {
+          // Ignore storage restrictions.
+        }
+        clearAllNotifications();
+      }}
     />
   );
 
@@ -4038,34 +4102,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         )}
 
         {activeEffect && <ScreenEffectOverlay effect={activeEffect} />}
-
-        {adminBroadcast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="ios-glass-panel pointer-events-auto fixed bottom-20 right-4 z-50 w-[min(92vw,340px)] rounded-2xl p-3.5"
-          >
-            <div className="flex items-start justify-between gap-2.5">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <span className="gz-accent-soft mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl border">
-                  <Bell className="h-3.5 w-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{adminBroadcast.title}</p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-[var(--text-secondary)]">{adminBroadcast.body}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAdminBroadcast(null)}
-                aria-label="Dismiss announcement"
-                className="shrink-0 rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
       </section>
 
       {roomCreateOpen && (

@@ -377,7 +377,7 @@ export default function FloatingYouTubePlayer({
       className={
         youtubePlayerMinimized
           ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-[1px] w-[1px] overflow-hidden opacity-[0.002]'
-          : `youtube-floating-player ios-glass-panel fixed z-[65] w-[min(94vw,380px)] overflow-hidden rounded-xl border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] shadow-2xl ${
+          : `youtube-floating-player ios-glass-panel fixed z-[65] w-[min(94vw,380px)] overflow-hidden rounded-[6px] border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] shadow-2xl ${
               youtubePos ? '' : 'bottom-4 right-4'
             }`
       }
@@ -399,7 +399,7 @@ export default function FloatingYouTubePlayer({
         </span>
         {syncedPeerName && (
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent-text)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent-text)]"
             title={`Synced with ${syncedPeerName}`}
           >
             <Users className="h-2.5 w-2.5" />
@@ -454,7 +454,7 @@ export default function FloatingYouTubePlayer({
           <button
             type="button"
             onClick={onTogglePlay}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)] transition-opacity hover:opacity-90"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] bg-[var(--cta-bg)] text-[var(--cta-text)] transition-opacity hover:opacity-90"
             aria-label={youtubePlaying ? 'Pause video' : 'Play video'}
           >
             {youtubePlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}

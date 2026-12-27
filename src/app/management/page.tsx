@@ -39,7 +39,7 @@ import ThemeToggleButton from '@/app/components/ThemeToggleButton';
 import UserAvatar from '@/app/components/UserAvatar';
 import type { AdminGameEntry, AdminGameSource, AdminGameStatus, AdminGamesSummary } from '@/lib/adminGames';
 import { BADGE_LABELS, MEMBER_BADGES, hasAdminAccess, hasManagementAccess, type MemberBadge } from '@/lib/badges';
-import { REPORT_CATEGORIES, type ReportCategory, type ReportSource, type ReportStatus } from '@/models/Report';
+import { REPORT_CATEGORIES, type ReportCategory, type ReportSource, type ReportStatus } from '@/lib/reports';
 import {
   DEFAULT_CHAT_BG_DARK,
   DEFAULT_CHAT_BG_LIGHT,
@@ -121,7 +121,7 @@ interface AdminStorage {
   }>;
 }
 
-type AdminTab = 'overview' | 'reports' | 'games' | 'livebots' | 'guests' | 'moderation' | 'themes' | 'accounts';
+type AdminTab = 'overview' | 'reports' | 'accounts' | 'games' | 'livebots' | 'broadcast' | 'guests' | 'moderation' | 'themes';
 
 interface ManagementReport {
   id: string;
@@ -1096,6 +1096,7 @@ export default function AdminPage() {
     { id: 'accounts' as const, label: 'Users & Badges', badge: users.length, icon: UsersRound },
     { id: 'games' as const, label: 'Games Tracker', badge: summary?.total ?? games.length, icon: Gamepad2 },
     { id: 'livebots' as const, label: 'Live Bots', icon: Bot },
+    { id: 'broadcast' as const, label: 'Broadcast', icon: Bell },
     { id: 'guests' as const, label: 'Inactive Guests', badge: inactiveGuestCount, icon: UserRound },
     { id: 'moderation' as const, label: 'Cleanup & Storage', icon: HardDrive },
     { id: 'themes' as const, label: 'Themes & Weather', icon: Palette },
@@ -1282,7 +1283,8 @@ export default function AdminPage() {
             </p>
           )}
 
-          {/* Unified KPI Tracker Strip */}
+          {/* Unified KPI Tracker Strip (Overview only) */}
+          {activeTab === 'overview' && (
           <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 shadow-[var(--glass-highlight)] sm:p-4">
               <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
@@ -1335,6 +1337,7 @@ export default function AdminPage() {
               </p>
             </article>
           </section>
+          )}
 
         {hasOpenedLiveBots && (
           <div className={activeTab === 'livebots' ? 'space-y-4' : 'hidden'} aria-hidden={activeTab !== 'livebots'}>
@@ -1352,6 +1355,54 @@ export default function AdminPage() {
               </section>
             )}
           </div>
+        )}
+
+        {/* BROADCAST ANNOUNCEMENT TAB (Admins & Moderators) */}
+        {activeTab === 'broadcast' && (
+          <section className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 shadow-[var(--glass-highlight)] sm:p-5">
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-[var(--accent-text)]" />
+              <h2 className="text-sm font-semibold">Broadcast announcement</h2>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Send an announcement to all members&apos; notification bell and push alerts (auto-expires after 1 day).
+            </p>
+            <form onSubmit={sendBroadcast} className="mt-3.5 space-y-2.5">
+              <input
+                value={broadcastTitle}
+                onChange={event => setBroadcastTitle(event.target.value)}
+                maxLength={80}
+                placeholder="Title (optional, defaults to Goszip Announcement)"
+                className="h-[38px] w-full rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
+              />
+              <textarea
+                required
+                rows={3}
+                maxLength={240}
+                value={broadcastBody}
+                onChange={event => setBroadcastBody(event.target.value)}
+                placeholder="Write announcement (up to 240 characters)…"
+                className="w-full resize-none rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {broadcastNotice ? (
+                  <p role="status" className="text-xs font-medium text-[var(--success)]">
+                    {broadcastNotice}
+                  </p>
+                ) : (
+                  <span className="text-[11px] text-[var(--text-muted)]">{broadcastBody.length}/240</span>
+                )}
+                <button
+                  type="submit"
+                  disabled={broadcastSending || !broadcastBody.trim()}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-[9px] bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-text)] transition-opacity hover:opacity-90 disabled:opacity-45"
+                >
+                  {broadcastSending ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  Send broadcast
+                </button>
+              </div>
+            </form>
+          </section>
         )}
 
         {/* REPORTS & ESCALATED VIOLATIONS TAB */}
@@ -1929,57 +1980,12 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* TAB 3: MODERATION, BROADCAST, CLEAR CHATS & STORAGE */}
+        {/* TAB 3: CLEANUP & STORAGE */}
         {activeTab === 'moderation' && (
           <div className="space-y-4">
-            {/* Broadcast & Chat Cleanup Controls (Admin Only) */}
+            {/* Chat Cleanup Controls (Admin Only) */}
             {isAdmin && (
-              <>
-                <section className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 sm:p-5">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[var(--accent-text)]" />
-                <h2 className="text-sm font-semibold">Broadcast announcement</h2>
-              </div>
-              <p className="mt-1 text-[11px] text-[var(--text-muted)]">Send an instant push alert and banner to all active members.</p>
-              <form onSubmit={sendBroadcast} className="mt-3.5 space-y-2.5">
-                <input
-                  value={broadcastTitle}
-                  onChange={event => setBroadcastTitle(event.target.value)}
-                  maxLength={80}
-                  placeholder="Title (optional, defaults to Goszip Announcement)"
-                  className="h-[38px] w-full rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
-                />
-                <textarea
-                  required
-                  rows={2}
-                  maxLength={240}
-                  value={broadcastBody}
-                  onChange={event => setBroadcastBody(event.target.value)}
-                  placeholder="Write announcement (up to 240 characters)…"
-                  className="w-full resize-none rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  {broadcastNotice ? (
-                    <p role="status" className="text-xs font-medium text-[var(--success)]">
-                      {broadcastNotice}
-                    </p>
-                  ) : (
-                    <span className="text-[11px] text-[var(--text-muted)]">{broadcastBody.length}/240</span>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={broadcastSending || !broadcastBody.trim()}
-                    className="inline-flex h-9 items-center justify-center gap-2 rounded-[9px] bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-text)] transition-opacity hover:opacity-90 disabled:opacity-45"
-                  >
-                    {broadcastSending ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    Send broadcast
-                  </button>
-                </div>
-              </form>
-            </section>
-
-            {/* Chat Cleanup Controls (Wall Chats + Personal DMs) */}
-            <section className="grid gap-4 md:grid-cols-2">
+              <section className="grid gap-4 md:grid-cols-2">
               <article className="flex flex-col justify-between gap-4 rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 sm:p-5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -2032,7 +2038,6 @@ export default function AdminPage() {
                 </button>
               </article>
             </section>
-              </>
             )}
 
             {/* Media Storage */}

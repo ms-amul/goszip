@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Check, Flag, LoaderCircle, X } from 'lucide-react';
-import { REPORT_CATEGORIES, type ReportCategory, type ReportSource } from '@/models/Report';
+import { REPORT_CATEGORIES, type ReportCategory, type ReportSource } from '@/lib/reports';
 
 export interface ReportTarget {
   reportedUserId: string;

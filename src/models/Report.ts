@@ -1,16 +1,7 @@
 import mongoose from 'mongoose';
+import { REPORT_CATEGORIES, type ReportCategory, type ReportSource, type ReportStatus } from '@/lib/reports';
 
-export const REPORT_CATEGORIES = [
-  'Harassment',
-  'Spam',
-  'Inappropriate Content',
-  'Impersonation',
-  'Other',
-] as const;
-
-export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
-export type ReportSource = 'dm' | 'room' | 'user_list';
-export type ReportStatus = 'open' | 'escalated' | 'dismissed' | 'resolved';
+export { REPORT_CATEGORIES, type ReportCategory, type ReportSource, type ReportStatus };
 
 const ReportSchema = new mongoose.Schema({
   reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatroomUser', required: true },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getAdmin } from '@/lib/admin';
+import { getManagementViewer } from '@/lib/admin';
+import { BADGE_LABELS, type MemberBadge } from '@/lib/badges';
 import { connectDB } from '@/lib/mongodb';
 import { broadcastAdminAnnouncement } from '@/lib/realtimeHub';
 import AdminBroadcast from '@/models/AdminBroadcast';
@@ -12,10 +13,17 @@ const broadcastSchema = z.object({
   body: z.string().trim().min(1, 'Enter a notification message.').max(240, 'Keep broadcast messages under 240 characters.'),
 });
 
+function resolveSenderRoleLabel(user: { role?: string | null; badges?: string[] | null }): string {
+  if (user.role === 'admin') return 'Owner';
+  const badge = (user.badges || []).find(b => b === 'queen' || b === 'moderator' || b === 'assistant');
+  if (badge && BADGE_LABELS[badge as MemberBadge]) return BADGE_LABELS[badge as MemberBadge];
+  return 'Moderator';
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const parsed = broadcastSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
@@ -27,8 +35,8 @@ export async function POST(request: NextRequest) {
     const created = await AdminBroadcast.create({
       title,
       body: parsed.data.body,
-      sentById: admin._id,
-      sentByUsername: admin.username,
+      sentById: viewer.user._id,
+      sentByUsername: viewer.user.username,
     });
 
     const broadcast = {
@@ -36,6 +44,7 @@ export async function POST(request: NextRequest) {
       title: created.title,
       body: created.body,
       sentByUsername: created.sentByUsername,
+      sentByRoleLabel: resolveSenderRoleLabel(viewer.user),
       sentAt: created.sentAt.toISOString(),
     };
 
