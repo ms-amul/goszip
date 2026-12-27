@@ -65,7 +65,8 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
         body: JSON.stringify({
           username: username.trim(),
           ...(mode !== 'guest' ? { password } : {}),
-          ...(mode === 'signup' || mode === 'guest' ? { profileImage, gender } : {}),
+          ...(mode === 'signup' ? { profileImage, gender } : {}),
+          ...(mode === 'guest' ? { gender } : {}),
         }),
       });
       const data = await response.json();
@@ -209,7 +210,9 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
 
             {(mode === 'signup' || mode === 'guest') && (
               <>
-                <ProfileImagePicker username={username} value={profileImage} onChange={setProfileImage} />
+                {mode === 'signup' && (
+                  <ProfileImagePicker username={username} value={profileImage} onChange={setProfileImage} />
+                )}
                 <fieldset>
                   <legend className="mb-1 block text-[11px] font-medium text-[var(--text-primary)]">
                     Gender (optional)

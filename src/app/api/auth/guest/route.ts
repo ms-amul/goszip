@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       username,
       usernameLower: username.toLowerCase(),
       passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
-      profileImage: parsed.data.profileImage,
+      profileImage: '',
       gender: parsed.data.gender,
       isGuest: true,
       status: 'free',

@@ -62,16 +62,17 @@ export async function PATCH(request: NextRequest) {
       updates.username = username;
       updates.usernameLower = username.toLowerCase();
     }
-    if (parsed.data.profileImage !== undefined) updates.profileImage = parsed.data.profileImage;
+    const isGuestAccount = Boolean(current.isGuest);
+    if (!isGuestAccount && parsed.data.profileImage !== undefined) updates.profileImage = parsed.data.profileImage;
     if (parsed.data.gender !== undefined) updates.gender = parsed.data.gender;
     if (parsed.data.status !== undefined) updates.status = parsed.data.status;
-    if (parsed.data.dateOfBirth !== undefined) {
+    if (!isGuestAccount && parsed.data.dateOfBirth !== undefined) {
       updates.dateOfBirth = parsed.data.dateOfBirth ? new Date(parsed.data.dateOfBirth + 'T00:00:00.000Z') : null;
     }
     if (parsed.data.autoReplyEnabled !== undefined) updates.autoReplyEnabled = parsed.data.autoReplyEnabled;
     await connectDB();
     const user = await User.findByIdAndUpdate(current._id, { $set: updates }, { new: true })
-      .select('username role profileImage gender status badges dateOfBirth autoReplyEnabled');
+      .select('username role profileImage gender status badges dateOfBirth autoReplyEnabled isGuest');
     if (!user) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
     if (parsed.data.status !== undefined || parsed.data.username !== undefined || parsed.data.profileImage !== undefined || parsed.data.gender !== undefined) {
       invalidateRosterCache();
@@ -83,6 +84,7 @@ export async function PATCH(request: NextRequest) {
       success: true,
       profile: {
         id: user._id.toString(), username: user.username, role: user.role,
+        isGuest: Boolean(user.isGuest),
         profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', badges: user.badges || [],
         age: computeAge(user.dateOfBirth),
         dateOfBirth: dateOnly(user.dateOfBirth),

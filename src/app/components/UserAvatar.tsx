@@ -84,8 +84,26 @@ export default function UserAvatar({
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover"
         />
+      ) : gender === 'female' ? (
+        <svg viewBox="0 0 36 36" aria-hidden="true" className="h-[72%] w-[72%] text-pink-400">
+          <path
+            d="M18 5.5c-4.2 0-7.2 3.1-7.2 7.2 0 1.4.4 2.8 1 4-.8 1.5-1.4 3.1-1.5 4.4 1.2-.5 2.4-.8 3.6-.8a7.4 7.4 0 0 0 8.2 0c1.2 0 2.4.3 3.6.8-.1-1.3-.7-2.9-1.5-4.4.6-1.2 1-2.6 1-4 0-4.1-3-7.2-7.2-7.2z"
+            fill="currentColor"
+            fillOpacity="0.22"
+          />
+          <circle cx="18" cy="13.2" r="4.8" fill="currentColor" />
+          <path d="M8.5 30.5c.8-4.7 4.7-7.8 9.5-7.8s8.7 3.1 9.5 7.8" fill="currentColor" fillOpacity="0.88" />
+        </svg>
+      ) : gender === 'male' ? (
+        <svg viewBox="0 0 36 36" aria-hidden="true" className="h-[72%] w-[72%] text-sky-400">
+          <circle cx="18" cy="13" r="5.2" fill="currentColor" />
+          <path d="M8.2 30.5c.9-4.9 4.8-8 9.8-8s8.9 3.1 9.8 8" fill="currentColor" fillOpacity="0.88" />
+        </svg>
       ) : (
-        <span>{username.slice(0, 1)}</span>
+        <svg viewBox="0 0 36 36" aria-hidden="true" className="h-[72%] w-[72%] text-[var(--accent-text)]">
+          <circle cx="18" cy="13" r="5" fill="currentColor" />
+          <path d="M8.5 30.5c.9-4.7 4.7-7.8 9.5-7.8s8.6 3.1 9.5 7.8" fill="currentColor" fillOpacity="0.85" />
+        </svg>
       )}
     </span>
   );

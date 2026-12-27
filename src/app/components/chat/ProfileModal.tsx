@@ -436,15 +436,18 @@ export default function ProfileModal({
                         </div>
                       </div>
 
-                      <ProfileImagePicker
-                        username={usernameDraft || profileDetails.username}
-                        value={profileImageDraft}
-                        onChange={onProfileImageDraftChange}
-                        showPreview={false}
-                      />
+                      {!profileDetails.isGuest && (
+                        <ProfileImagePicker
+                          username={usernameDraft || profileDetails.username}
+                          value={profileImageDraft}
+                          onChange={onProfileImageDraftChange}
+                          showPreview={false}
+                        />
+                      )}
                     </section>
 
-                    {/* Section 2: Birthday & Lounge Wall */}
+                    {/* Section 2: Birthday & Lounge Wall (Hidden for Guests) */}
+                    {!profileDetails.isGuest && (
                     <section className="profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
                       <div className="mb-2 flex items-center gap-1.5">
                         <Cake className="h-3.5 w-3.5 text-[var(--accent-text)]" />
@@ -465,6 +468,7 @@ export default function ProfileModal({
                         </span>
                       </label>
                     </section>
+                    )}
 
                     {/* Section 3: Push & Sound Alerts */}
                     <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
