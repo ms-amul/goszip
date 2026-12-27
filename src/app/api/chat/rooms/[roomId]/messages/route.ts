@@ -9,6 +9,7 @@ import { deleteStoredMediaAssets, hydrateMessageMedia, type StoredMediaMeta } fr
 import { connectDB } from '@/lib/mongodb';
 import { broadcastRoomMessage, broadcastRoomMessageDeleted } from '@/lib/realtimeHub';
 import { sanitizeReplyTo } from '@/lib/reply';
+import { maybeTrimRoomMessages } from '@/lib/chatMessageTrim';
 import ChatRoom from '@/models/ChatRoom';
 import ChatRoomMessage from '@/models/ChatRoomMessage';
 import MediaAsset from '@/models/MediaAsset';
@@ -179,6 +180,8 @@ export async function POST(request: NextRequest, { params }: Context) {
     ...(gameState && isGameFinished(gameState) ? { expiresAt: new Date(Date.now() + 90_000) } : {}),
     replyTo,
   });
+
+  void maybeTrimRoomMessages(access.room!._id);
 
   const hydratedMedia = hydrateMessageMedia(item.media);
   const broadcastPayload = {

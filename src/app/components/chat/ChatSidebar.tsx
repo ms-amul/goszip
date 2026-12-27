@@ -21,7 +21,7 @@ import {
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import UserAvatar from '@/app/components/UserAvatar';
-import { BADGE_LABELS, hasAdminAccess, type MemberBadge } from '@/lib/badges';
+import { BADGE_LABELS, hasAdminAccess, hasManagementAccess, type MemberBadge } from '@/lib/badges';
 import type { SidebarWeatherPreset } from '@/lib/siteTheme';
 import { RoomListSkeleton, SidebarListSkeleton } from './ChatSkeletons';
 import { lastSeenLabel, RoomGlyph, type ChatMessage, type ChatRoomInfo, type Contact } from './types';
@@ -303,9 +303,9 @@ export default function ChatSidebar({
               <Pencil className="h-3.5 w-3.5" />
             </button>
 
-            {hasAdminAccess(user) && (
+            {hasManagementAccess(user) && (
               <Link
-                href="/admin"
+                href="/management"
                 onClick={() => {
                   try {
                     sessionStorage.setItem('goszip-from-chat', '1');
@@ -314,8 +314,8 @@ export default function ChatSidebar({
                     // Ignore storage restrictions.
                   }
                 }}
-                title="Owner Console"
-                aria-label="Owner Console"
+                title="Management Console"
+                aria-label="Management Console"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-[9px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-soft-2)]"
               >
                 <Shield className="h-3.5 w-3.5" />

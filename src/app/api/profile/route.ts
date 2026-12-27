@@ -24,12 +24,13 @@ export async function GET(request: NextRequest) {
     const current = await getRequestUser(request);
     if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await connectDB();
-    const user = await User.findById(current._id).select('username role profileImage gender status badges dateOfBirth autoReplyEnabled');
+    const user = await User.findById(current._id).select('username role profileImage gender status badges dateOfBirth autoReplyEnabled isGuest');
     if (!user) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
     return NextResponse.json({
       success: true,
       profile: {
         id: user._id.toString(), username: user.username, role: user.role,
+        isGuest: Boolean(user.isGuest),
         profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', badges: user.badges || [],
         age: computeAge(user.dateOfBirth),
         dateOfBirth: dateOnly(user.dateOfBirth),

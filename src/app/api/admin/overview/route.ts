@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { getManagementViewer } from '@/lib/admin';
 import { getAdminGamesSnapshot } from '@/lib/adminGames';
 import { connectDB } from '@/lib/mongodb';
 import ChatMessage from '@/models/ChatMessage';
@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectDB();
 
     const now = new Date();

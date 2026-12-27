@@ -189,7 +189,7 @@ export default function ProfileModal({
             />
             <div>
               <p className="text-[9px] font-semibold text-white/70">
-                {isOwn ? 'Account & Preferences' : 'Member Profile'}
+                {isOwn ? 'Account & Preferences' : profileDetails?.isGuest ? 'Guest Profile' : 'Member Profile'}
               </p>
               <h2 id="profile-title" className="text-sm font-semibold text-white">
                 {isOwn ? 'Edit your profile' : profileDetails?.username || 'Member'}
@@ -264,7 +264,9 @@ export default function ProfileModal({
                             : profileDetails.badges?.[0] &&
                                 BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
                               ? BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
-                              : 'Member'}
+                              : profileDetails.isGuest
+                                ? 'Guest'
+                                : 'Member'}
                         </span>
                         {typeof profileDetails.age === 'number' && (
                           <span className="profile-age-chip">

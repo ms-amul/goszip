@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await connectDB();
     const canViewIp = canViewIpInfo(current);
     const person = await User.findById(id).select(
-      'username role profileImage gender status badges dateOfBirth createdAt' +
+      'username role profileImage gender status badges dateOfBirth createdAt isGuest' +
         (canViewIp ? ' adminIpOverride adminIpOverrideEnabled adminIpLocation lastIpLocation +lastIp' : '')
     );
     if (!person) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
@@ -47,6 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       success: true,
       profile: {
         id: person._id.toString(), username: person.username, role: person.role,
+        isGuest: Boolean(person.isGuest),
         profileImage: person.profileImage || '', gender: person.gender || '', status: person.status || 'free', badges: person.badges || [],
         birthday: dob ? dob.slice(5) : null,
         age: computeAge(person.dateOfBirth),

@@ -66,6 +66,15 @@ export function hasAdminAccess(account?: { role?: string | null; badges?: string
   return account.role === 'admin' || Boolean(account.badges?.includes('queen'));
 }
 
+export function hasModeratorAccess(account?: { role?: string | null; badges?: string[] | null } | null): boolean {
+  if (!account) return false;
+  return Boolean(account.badges?.some(badge => badge === 'moderator' || badge === 'assistant'));
+}
+
+export function hasManagementAccess(account?: { role?: string | null; badges?: string[] | null } | null): boolean {
+  return hasAdminAccess(account) || hasModeratorAccess(account);
+}
+
 export function getUserRankPriority(user: { role?: string; badges?: string[] }): number {
   if (user.role === 'admin') return 0;
   const activeBadge = (user.badges || []).find(badge => Object.prototype.hasOwnProperty.call(BADGE_LABELS, badge));

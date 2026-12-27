@@ -78,6 +78,8 @@ const ViewOnceLightbox = dynamic(() => import('./chat/ViewOnceLightbox'), { load
 const GamePickerModal = dynamic(() => import('./chat/GamePickerModal'), { loading: () => null });
 const QuickDoodleModal = dynamic(() => import('./chat/QuickDoodleModal'), { loading: () => null });
 const ScribbleWorkspace = dynamic(() => import('./chat/ScribbleWorkspace'), { loading: () => null });
+const ReportDrawerModal = dynamic(() => import('./chat/ReportDrawerModal'), { loading: () => null });
+import type { ReportTarget } from './chat/ReportDrawerModal';
 const ProfanityBanner = dynamic(() => import('./chat/ProfanityBanner'), { loading: () => null });
 const YouTubeSearchModal = dynamic(() => import('./chat/YouTubeSearchModal'), { loading: () => null });
 const GiphyPickerModal = dynamic(() => import('./chat/GiphyPickerModal'), { loading: () => null });
@@ -206,6 +208,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [pendingImageError, setPendingImageError] = useState('');
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
   const [profileTarget, setProfileTarget] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [profileDetails, setProfileDetails] = useState<ProfileDetails | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -3939,6 +3942,16 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               onSelectMessage={setSelectedMessageId}
               onReplyToMessage={handleReplyPick}
               onDeleteMessage={message => void deleteMessageItem(message)}
+              onReportMessage={message =>
+                setReportTarget({
+                  reportedUserId: message.senderId,
+                  reportedUsername: message.senderUsername,
+                  source: 'room',
+                  roomId: activeWorkspaceRoom.id,
+                  messageId: message.id,
+                  messageText: message.text || (message.media ? '[Media attachment]' : ''),
+                })
+              }
               onOpenProfile={userId => void openProfile(userId)}
               onTagUser={tagUserInComposer}
               onPreviewYouTube={video => playYoutube(video)}
@@ -4001,6 +4014,15 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             onSelectMessage={setSelectedMessageId}
             onReplyToMessage={handleReplyPick}
             onDeleteMessage={message => void deleteMessageItem(message)}
+            onReportMessage={message =>
+              setReportTarget({
+                reportedUserId: message.senderId,
+                reportedUsername: message.senderUsername,
+                source: 'dm',
+                messageId: message.id,
+                messageText: message.text || (message.media ? '[Media attachment]' : ''),
+              })
+            }
             onTagUser={tagUserInComposer}
             onPreviewYouTube={video => playYoutube(video, { syncWithPeerId: selectedContact.id })}
             onExpandMedia={setViewedImage}
@@ -4234,6 +4256,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       )}
 
       {logoutConfirmOpen && <LogoutConfirmModal onConfirm={logout} onCancel={() => setLogoutConfirmOpen(false)} />}
+      {reportTarget && token && (
+        <ReportDrawerModal target={reportTarget} token={token} onClose={() => setReportTarget(null)} />
+      )}
       {staffAccessModalOpen && <StaffAccessModal onClose={() => setStaffAccessModalOpen(false)} />}
       {deleteChatTarget && (
         <DeleteChatModal

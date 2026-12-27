@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { CornerUpLeft, EyeOff, Flame, LoaderCircle, Play, Sparkles, Trash2, Zap } from 'lucide-react';
+import { CornerUpLeft, EyeOff, Flag, Flame, LoaderCircle, Play, Sparkles, Trash2, Zap } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import SmartImage from '@/app/components/SmartImage';
@@ -35,6 +35,7 @@ interface MessageThreadProps {
   onSelectMessage: (updater: (current: string | null) => string | null) => void;
   onReplyToMessage: (reply: ReplyQuote) => void;
   onDeleteMessage: (message: ChatMessage) => void;
+  onReportMessage?: (message: ChatMessage) => void;
   onOpenProfile: (userId: string) => void;
   onTagUser: (username: string) => void;
   onPreviewYouTube: (video: SharedYouTube) => void;
@@ -80,6 +81,7 @@ export default function MessageThread({
   onSelectMessage,
   onReplyToMessage,
   onDeleteMessage,
+  onReportMessage,
   onOpenProfile,
   onTagUser,
   onPreviewYouTube,
@@ -210,6 +212,20 @@ export default function MessageThread({
             >
               <CornerUpLeft className="h-3.5 w-3.5 text-[var(--accent-text)]" />
             </button>
+            {!mine && onReportMessage && message.senderId !== 'anonymous' && (
+              <>
+                <span aria-hidden="true" className="h-3.5 w-px bg-[var(--glass-border-strong)]" />
+                <button
+                  type="button"
+                  onClick={() => onReportMessage(message)}
+                  aria-label="Report message"
+                  title="Report message"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--warning)] transition-colors hover:bg-[var(--warning)]/15"
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
             {canDelete && (
               <>
                 <span aria-hidden="true" className="h-3.5 w-px bg-[var(--glass-border-strong)]" />

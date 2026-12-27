@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
-import { getAdmin } from '@/lib/admin';
+import { getAdmin, getManagementViewer } from '@/lib/admin';
 import { deleteUsersAndChats } from '@/lib/deleteUserData';
 import { connectDB } from '@/lib/mongodb';
+import Report from '@/models/Report';
 import User from '@/models/User';
 
 export const dynamic = 'force-dynamic';
@@ -24,8 +25,8 @@ interface AdminUserRecord {
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectDB();
 
     const search = new URL(request.url).searchParams.get('search')?.trim().slice(0, 40);
@@ -82,6 +83,17 @@ export async function DELETE(request: NextRequest) {
 
     await connectDB();
     await deleteUsersAndChats(validIds);
+    await Report.updateMany(
+      { reportedUserId: { $in: validIds }, status: { $in: ['open', 'escalated'] } },
+      {
+        $set: {
+          status: 'resolved',
+          resolvedById: admin._id,
+          resolvedByUsername: admin.username,
+          resolvedAt: new Date(),
+        },
+      }
+    );
     return NextResponse.json({ success: true, deletedCount: validIds.length });
   } catch (error) {
     console.error('Chatroom admin bulk delete users error:', error);

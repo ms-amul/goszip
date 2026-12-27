@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { getAdmin, getManagementViewer } from '@/lib/admin';
 import {
   bulkDeleteAdminGames,
   deleteAdminGameItem,
@@ -14,8 +14,8 @@ const VALID_SOURCES = new Set<AdminGameSource>(['live', 'scribble', 'dm', 'room_
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectDB();
     const snapshot = await getAdminGamesSnapshot();
     return NextResponse.json({ success: true, ...snapshot });

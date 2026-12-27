@@ -15,6 +15,7 @@ import {
 import { connectDB } from '@/lib/mongodb';
 import { broadcastDirectConversationCleared, broadcastDirectMessage, broadcastDirectMessageDeleted } from '@/lib/realtimeHub';
 import { sanitizeReplyTo, type ReplyQuote } from '@/lib/reply';
+import { maybeTrimConversationMessages } from '@/lib/chatMessageTrim';
 import ChatMessage from '@/models/ChatMessage';
 import MediaAsset from '@/models/MediaAsset';
 import User from '@/models/User';
@@ -276,6 +277,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       replyTo,
       ...(expiresAt ? { expiresAt } : {}),
     });
+
+    waitUntil(maybeTrimConversationMessages(access.currentUser!._id, access.peer!._id));
 
     const hydratedMedia = hydrateMessageMedia(stored.media);
     const messagePayload = {

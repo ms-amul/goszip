@@ -40,6 +40,7 @@ interface RoomWorkspaceProps {
   onSelectMessage: (updater: (current: string | null) => string | null) => void;
   onReplyToMessage: (reply: ReplyQuote) => void;
   onDeleteMessage: (message: ChatMessage) => void;
+  onReportMessage?: (message: ChatMessage) => void;
   onOpenProfile: (userId: string) => void;
   onTagUser: (username: string) => void;
   onPreviewYouTube: (video: SharedYouTube) => void;
@@ -78,6 +79,7 @@ export default function RoomWorkspace({
   onSelectMessage,
   onReplyToMessage,
   onDeleteMessage,
+  onReportMessage,
   onOpenProfile,
   onTagUser,
   onPreviewYouTube,
@@ -289,6 +291,7 @@ export default function RoomWorkspace({
                   onSelectMessage={onSelectMessage}
                   onReplyToMessage={onReplyToMessage}
                   onDeleteMessage={onDeleteMessage}
+                  onReportMessage={onReportMessage}
                   onOpenProfile={onOpenProfile}
                   onTagUser={onTagUser}
                   onPreviewYouTube={onPreviewYouTube}

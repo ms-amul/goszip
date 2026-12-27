@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { getManagementViewer } from '@/lib/admin';
 import { connectDB } from '@/lib/mongodb';
 import { getInactiveGuestFilter } from '@/lib/guestAccountPolicy';
 import { deleteInactiveGuestAccounts } from '@/lib/guestAccountCleanup';
@@ -10,8 +10,8 @@ export const maxDuration = 300;
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectDB();
 
     const inactiveGuestFilter = getInactiveGuestFilter();
@@ -44,8 +44,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const deletedUsers = await deleteInactiveGuestAccounts();
     const remainingInactive = await User.countDocuments(getInactiveGuestFilter());

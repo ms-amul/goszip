@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { getManagementViewer } from '@/lib/admin';
 import { connectDB } from '@/lib/mongodb';
 import { broadcastThemeUpdated } from '@/lib/realtimeHub';
 import {
@@ -12,8 +12,8 @@ import { SiteTheme, getSiteTheme } from '@/models/SiteTheme';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const admin = await getAdmin(request);
-  if (!admin) {
+  const viewer = await getManagementViewer(request);
+  if (!viewer) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   const theme = await getSiteTheme();
@@ -22,8 +22,8 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) {
+    const viewer = await getManagementViewer(request);
+    if (!viewer) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

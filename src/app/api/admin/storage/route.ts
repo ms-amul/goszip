@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { getAdmin, getManagementViewer } from '@/lib/admin';
 import { getAdminStorageUsage, purgeAllStoredMedia } from '@/lib/mediaStorage';
 import { connectDB } from '@/lib/mongodb';
 
@@ -7,8 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdmin(request);
-    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const viewer = await getManagementViewer(request);
+    if (!viewer) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectDB();
     const storage = await getAdminStorageUsage();
     return NextResponse.json({ success: true, storage });

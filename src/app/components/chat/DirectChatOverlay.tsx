@@ -39,6 +39,7 @@ interface DirectChatOverlayProps {
   onSelectMessage: (updater: (current: string | null) => string | null) => void;
   onReplyToMessage: (reply: ReplyQuote) => void;
   onDeleteMessage: (message: ChatMessage) => void;
+  onReportMessage?: (message: ChatMessage) => void;
   onTagUser: (username: string) => void;
   onPreviewYouTube: (video: SharedYouTube) => void;
   onExpandMedia: (media: LiveMedia) => void;
@@ -77,6 +78,7 @@ export default function DirectChatOverlay({
   onSelectMessage,
   onReplyToMessage,
   onDeleteMessage,
+  onReportMessage,
   onTagUser,
   onPreviewYouTube,
   onExpandMedia,
@@ -217,6 +219,7 @@ export default function DirectChatOverlay({
                   onSelectMessage={onSelectMessage}
                   onReplyToMessage={onReplyToMessage}
                   onDeleteMessage={onDeleteMessage}
+                  onReportMessage={onReportMessage}
                   onOpenProfile={onOpenProfile}
                   onTagUser={onTagUser}
                   onPreviewYouTube={onPreviewYouTube}

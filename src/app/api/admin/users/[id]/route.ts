@@ -5,6 +5,7 @@ import { canViewIpInfo } from '@/lib/badges';
 import { getRequestUser } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
 import { deleteUsersAndChats } from '@/lib/deleteUserData';
+import Report from '@/models/Report';
 import User from '@/models/User';
 import { MEMBER_BADGES } from '@/lib/badges';
 import { computeAge } from '@/lib/profile';
@@ -216,6 +217,17 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     await connectDB();
     const deletedCount = await deleteUsersAndChats([id]);
     if (!deletedCount) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
+    await Report.updateMany(
+      { reportedUserId: id, status: { $in: ['open', 'escalated'] } },
+      {
+        $set: {
+          status: 'resolved',
+          resolvedById: admin._id,
+          resolvedByUsername: admin.username,
+          resolvedAt: new Date(),
+        },
+      }
+    );
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Chatroom admin delete error:', error);
