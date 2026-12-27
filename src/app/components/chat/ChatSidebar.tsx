@@ -240,7 +240,10 @@ export default function ChatSidebar({
         }`}
       >
         {sidebarWeather !== 'none' && (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-[16px]">
+          <div
+            className="pointer-events-none absolute inset-0 isolate overflow-hidden rounded-r-[16px]"
+            style={{ clipPath: 'inset(0 round 0 16px 16px 0)' }}
+          >
             <SidebarWeatherBackdrop preset={sidebarWeather} />
           </div>
         )}
@@ -261,7 +264,9 @@ export default function ChatSidebar({
           <button
             type="button"
             onClick={() => onOpenProfile(user.id)}
-            className="relative z-[1] flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 text-left transition-opacity hover:opacity-85"
+            className={`relative z-[1] flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-opacity hover:opacity-85 ${
+              sidebarWeather !== 'none' ? 'bg-[var(--surface-primary)]/68' : ''
+            }`}
             aria-label="View your profile"
           >
             <span className="relative inline-flex shrink-0 items-center justify-center">
