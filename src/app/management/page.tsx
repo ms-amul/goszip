@@ -48,6 +48,7 @@ import {
   writeCachedSiteTheme,
   type SidebarWeatherPreset,
   type SiteThemeConfig,
+  type WeatherTarget,
 } from '@/lib/siteTheme';
 
 const LiveBotsPanel = dynamic(() => import('./LiveBotsPanel'), {
@@ -445,6 +446,7 @@ export default function AdminPage() {
   const [themeLightDraft, setThemeLightDraft] = useState('');
   const [themeDarkDraft, setThemeDarkDraft] = useState('');
   const [themeWeatherDraft, setThemeWeatherDraft] = useState<SidebarWeatherPreset>('none');
+  const [themeWeatherTargetDraft, setThemeWeatherTargetDraft] = useState<WeatherTarget>('both');
   const [themeSaving, setThemeSaving] = useState(false);
   const [themeNotice, setThemeNotice] = useState('');
   const [chatReturnHref, setChatReturnHref] = useState('/chat?tab=rooms');
@@ -546,6 +548,7 @@ export default function AdminPage() {
         setThemeLightDraft(themeData.theme.chatBgLight);
         setThemeDarkDraft(themeData.theme.chatBgDark);
         setThemeWeatherDraft(themeData.theme.sidebarWeather);
+        setThemeWeatherTargetDraft(themeData.theme.weatherTarget || 'both');
         writeCachedSiteTheme(themeData.theme);
       }
     }
@@ -555,6 +558,7 @@ export default function AdminPage() {
     chatBgLight?: string;
     chatBgDark?: string;
     sidebarWeather?: SidebarWeatherPreset;
+    weatherTarget?: WeatherTarget;
   }) => {
     if (!token || themeSaving) return;
     setThemeSaving(true);
@@ -571,6 +575,7 @@ export default function AdminPage() {
           chatBgLight: overrides?.chatBgLight ?? themeLightDraft,
           chatBgDark: overrides?.chatBgDark ?? themeDarkDraft,
           sidebarWeather: overrides?.sidebarWeather ?? themeWeatherDraft,
+          weatherTarget: overrides?.weatherTarget ?? themeWeatherTargetDraft,
         }),
       });
       const data = (await response.json()) as { theme?: SiteThemeConfig; error?: string };
@@ -581,6 +586,7 @@ export default function AdminPage() {
       setThemeLightDraft(data.theme.chatBgLight);
       setThemeDarkDraft(data.theme.chatBgDark);
       setThemeWeatherDraft(data.theme.sidebarWeather);
+      setThemeWeatherTargetDraft(data.theme.weatherTarget || 'both');
       writeCachedSiteTheme(data.theme);
       setThemeNotice(`Saved theme settings (v${data.theme.version}) and pushed live to connected users.`);
     } catch (err) {
@@ -2647,7 +2653,7 @@ export default function AdminPage() {
                 <button
                   type="button"
                   disabled={themeSaving}
-                  onClick={() => void saveSiteTheme({ chatBgLight: '', chatBgDark: '', sidebarWeather: 'none' })}
+                  onClick={() => void saveSiteTheme({ chatBgLight: '', chatBgDark: '', sidebarWeather: 'none', weatherTarget: 'both' })}
                   className="rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] disabled:opacity-50"
                 >
                   Reset all to defaults
@@ -2734,10 +2740,45 @@ export default function AdminPage() {
             </div>
 
             <div className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 shadow-[var(--glass-highlight)] sm:p-6">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Sidebar &amp; Chat Wallpaper Weather Layer</h2>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Cached GPU-accelerated SVG weather layer rendered behind the sidebar profile card and over the chat wallpaper for atmospheric depth.
-              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">Sidebar &amp; Chat Wallpaper Weather Layer</h2>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    Choose a GPU-accelerated weather effect and where it appears.
+                  </p>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Apply weather to"
+                  className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-1"
+                >
+                  {(
+                    [
+                      { id: 'both', label: 'Sidebar & Chat Walls' },
+                      { id: 'sidebar', label: 'Sidebar Only' },
+                      { id: 'chat', label: 'Chat Walls Only' },
+                    ] as const
+                  ).map(option => {
+                    const active = themeWeatherTargetDraft === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setThemeWeatherTargetDraft(option.id)}
+                        className={`rounded-[7px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {SIDEBAR_WEATHER_PRESETS.map(preset => {

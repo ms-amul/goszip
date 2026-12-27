@@ -3,8 +3,10 @@ import { connectDB } from '@/lib/mongodb';
 import {
   DEFAULT_SITE_THEME,
   isValidSidebarWeatherPreset,
+  isValidWeatherTarget,
   type SidebarWeatherPreset,
   type SiteThemeConfig,
+  type WeatherTarget,
 } from '@/lib/siteTheme';
 
 export interface ISiteTheme extends Document {
@@ -12,6 +14,7 @@ export interface ISiteTheme extends Document {
   chatBgLight: string;
   chatBgDark: string;
   sidebarWeather: SidebarWeatherPreset;
+  weatherTarget: WeatherTarget;
   version: number;
   updatedAt: Date;
 }
@@ -25,6 +28,11 @@ const SiteThemeSchema = new mongoose.Schema<ISiteTheme>(
       type: String,
       enum: ['none', 'sunshine', 'snowfall', 'rainfall', 'thunderstorm', 'cloudy'],
       default: 'none',
+    },
+    weatherTarget: {
+      type: String,
+      enum: ['both', 'sidebar', 'chat'],
+      default: 'both',
     },
     version: { type: Number, default: 1 },
   },
@@ -47,6 +55,7 @@ export async function getSiteTheme(): Promise<SiteThemeConfig> {
     chatBgLight: typeof doc.chatBgLight === 'string' ? doc.chatBgLight : '',
     chatBgDark: typeof doc.chatBgDark === 'string' ? doc.chatBgDark : '',
     sidebarWeather: isValidSidebarWeatherPreset(doc.sidebarWeather) ? doc.sidebarWeather : 'none',
+    weatherTarget: isValidWeatherTarget(doc.weatherTarget) ? doc.weatherTarget : 'both',
     version: normalizedVersion,
     updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : '',
   };

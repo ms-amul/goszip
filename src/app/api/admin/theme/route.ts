@@ -4,6 +4,7 @@ import { connectDB } from '@/lib/mongodb';
 import { broadcastThemeUpdated } from '@/lib/realtimeHub';
 import {
   isValidSidebarWeatherPreset,
+  isValidWeatherTarget,
   sanitizeThemeImageUrl,
   type SiteThemeConfig,
 } from '@/lib/siteTheme';
@@ -31,6 +32,7 @@ export async function PATCH(request: NextRequest) {
       chatBgLight?: unknown;
       chatBgDark?: unknown;
       sidebarWeather?: unknown;
+      weatherTarget?: unknown;
     } | null;
 
     if (!body || typeof body !== 'object') {
@@ -50,6 +52,9 @@ export async function PATCH(request: NextRequest) {
     const sidebarWeather = isValidSidebarWeatherPreset(body.sidebarWeather)
       ? body.sidebarWeather
       : 'none';
+    const weatherTarget = isValidWeatherTarget(body.weatherTarget)
+      ? body.weatherTarget
+      : 'both';
 
     await connectDB();
     const existing = await SiteTheme.findOne({ key: 'global' }).lean();
@@ -76,6 +81,7 @@ export async function PATCH(request: NextRequest) {
           chatBgLight: lightResult.value,
           chatBgDark: darkResult.value,
           sidebarWeather,
+          weatherTarget,
           version: nextVersion,
         },
       },
@@ -88,6 +94,9 @@ export async function PATCH(request: NextRequest) {
       sidebarWeather: isValidSidebarWeatherPreset(updated?.sidebarWeather)
         ? updated.sidebarWeather
         : 'none',
+      weatherTarget: isValidWeatherTarget(updated?.weatherTarget)
+        ? updated.weatherTarget
+        : 'both',
       version: typeof updated?.version === 'number' ? updated.version : 1,
       updatedAt: updated?.updatedAt ? new Date(updated.updatedAt).toISOString() : new Date().toISOString(),
     };

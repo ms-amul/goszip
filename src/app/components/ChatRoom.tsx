@@ -3886,6 +3886,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     />
   );
 
+  const sidebarWeatherPreset = siteTheme.weatherTarget === 'chat' ? 'none' : siteTheme.sidebarWeather;
+  const chatWallWeatherPreset = siteTheme.weatherTarget === 'sidebar' ? 'none' : siteTheme.sidebarWeather;
+
   return (
     <main className="chat-shell flex overflow-hidden text-[var(--text-primary)]">
       <ChatSidebar
@@ -3908,7 +3911,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         socketStatus={socketStatus}
         socketIssue={socketIssue}
         user={user}
-        sidebarWeather={siteTheme.sidebarWeather}
+        sidebarWeather={sidebarWeatherPreset}
         theme={theme}
         themeMenuOpen={themeMenuOpen}
         onToggleThemeMenu={() => setThemeMenuOpen(open => !open)}
@@ -4000,7 +4003,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               onOpenBirthdays={() => setBirthdayOpen(true)}
               onOpenSidebar={() => setSidebarOpen(true)}
               chatBackground={resolvedChatBg}
-              weatherPreset={siteTheme.sidebarWeather}
+              weatherPreset={chatWallWeatherPreset}
               onOpenRoomSettings={selectedRoom ? openRoomSettings : () => {}}
               onOpenConversation={contact => void openConversation(contact)}
               onSelectMessage={setSelectedMessageId}
@@ -4073,7 +4076,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             onMinimize={minimizeActiveChat}
             onOpenSidebar={() => setSidebarOpen(true)}
             chatBackground={resolvedChatBg}
-            weatherPreset={siteTheme.sidebarWeather}
+            weatherPreset={chatWallWeatherPreset}
             onOpenProfile={userId => void openProfile(userId)}
             onSelectMessage={setSelectedMessageId}
             onReplyToMessage={handleReplyPick}

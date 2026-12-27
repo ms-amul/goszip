@@ -9,10 +9,23 @@
 
 .chat-wallpaper-weather-layer {
   z-index: 1;
-  opacity: 0.72;
+  opacity: 0.34;
+  contain: strict;
 }
 html[data-theme='light'] .chat-wallpaper-weather-layer {
-  opacity: 0.76;
+  opacity: 0.38;
+}
+
+/* Performance: render only the primary lightweight layer on full-screen chat walls */
+.chat-wallpaper-weather-layer .sidebar-sun-rays,
+.chat-wallpaper-weather-layer .sidebar-snow-far,
+.chat-wallpaper-weather-layer .sidebar-snow-bokeh,
+.chat-wallpaper-weather-layer .sidebar-rain-far,
+.chat-wallpaper-weather-layer .sidebar-rain-drizzle,
+.chat-wallpaper-weather-layer .sidebar-storm-far,
+.chat-wallpaper-weather-layer .sidebar-storm-canopy-b,
+.chat-wallpaper-weather-layer .sidebar-cloud-band-b {
+  display: none;
 }
 
 /* Sunshine: Volumetric golden-hour corona + diagonal crepuscular shafts + optical lens pulse */

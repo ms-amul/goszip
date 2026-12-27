@@ -6,10 +6,13 @@ export type SidebarWeatherPreset =
   | 'thunderstorm'
   | 'cloudy';
 
+export type WeatherTarget = 'both' | 'sidebar' | 'chat';
+
 export interface SiteThemeConfig {
   chatBgLight: string;
   chatBgDark: string;
   sidebarWeather: SidebarWeatherPreset;
+  weatherTarget: WeatherTarget;
   version: number;
   updatedAt: string;
 }
@@ -34,11 +37,16 @@ export const DEFAULT_SITE_THEME: SiteThemeConfig = {
   chatBgLight: '',
   chatBgDark: '',
   sidebarWeather: 'none',
+  weatherTarget: 'both',
   version: 1,
   updatedAt: '',
 };
 
 const STORAGE_KEY = 'goszip-site-theme-v1';
+
+export function isValidWeatherTarget(value: unknown): value is WeatherTarget {
+  return value === 'both' || value === 'sidebar' || value === 'chat';
+}
 
 export function isValidSidebarWeatherPreset(value: unknown): value is SidebarWeatherPreset {
   return (
@@ -94,6 +102,9 @@ export function readCachedSiteTheme(): SiteThemeConfig | null {
       sidebarWeather: isValidSidebarWeatherPreset(parsed.sidebarWeather)
         ? parsed.sidebarWeather
         : 'none',
+      weatherTarget: isValidWeatherTarget(parsed.weatherTarget)
+        ? parsed.weatherTarget
+        : 'both',
       version: typeof parsed.version === 'number' && parsed.version >= 1 ? parsed.version : 1,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
     };
