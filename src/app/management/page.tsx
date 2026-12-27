@@ -53,6 +53,7 @@ import {
 const LiveBotsPanel = dynamic(() => import('./LiveBotsPanel'), {
   loading: () => <div role="status" className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-4 py-10 text-center text-xs text-[var(--text-muted)]">Loading Live Bots…</div>,
 });
+const SidebarWeatherBackdrop = dynamic(() => import('@/app/components/chat/SidebarWeatherBackdrop'), { ssr: false });
 
 interface AdminUser {
   id: string;
@@ -2738,7 +2739,7 @@ export default function AdminPage() {
                 Cached GPU-accelerated SVG weather layer rendered behind the sidebar profile card and over the chat wallpaper for atmospheric depth.
               </p>
 
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {SIDEBAR_WEATHER_PRESETS.map(preset => {
                   const selected = themeWeatherDraft === preset.id;
                   return (
@@ -2746,14 +2747,24 @@ export default function AdminPage() {
                       key={preset.id}
                       type="button"
                       onClick={() => setThemeWeatherDraft(preset.id)}
-                      className={`rounded-[10px] border p-3 text-left transition-colors ${
+                      className={`relative min-h-[88px] overflow-hidden rounded-[10px] border p-3.5 text-left transition-colors ${
                         selected
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_0_1px_var(--accent)]'
                           : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] hover:border-[var(--accent-border)]'
                       }`}
                     >
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">{preset.label}</p>
-                      <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">{preset.description}</p>
+                      {preset.id !== 'none' && <SidebarWeatherBackdrop preset={preset.id} />}
+                      <div className="relative z-[1]">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-[var(--text-primary)]">{preset.label}</p>
+                          {selected && (
+                            <span className="rounded-[5px] bg-[var(--cta-bg)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--cta-text)]">
+                              Selected
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">{preset.description}</p>
+                      </div>
                     </button>
                   );
                 })}
