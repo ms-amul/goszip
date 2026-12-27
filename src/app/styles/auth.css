@@ -114,7 +114,7 @@
 .goszip-auth-page::before { display: none; }
 .goszip-auth-shell { max-width: 448px; }
 .goszip-auth-brand { min-height: 48px; margin-bottom: var(--space-6); }
-.goszip-auth-wordmark { color: var(--text-primary); font-family: var(--font-display), var(--font-geist-sans), sans-serif; font-size: var(--type-2xl); font-weight: 650; letter-spacing: -.04em; line-height: 1; }
+.goszip-auth-wordmark { color: var(--text-primary); font-family: var(--font-display), var(--font-app-sans), Georgia, serif; font-size: var(--type-2xl); font-weight: 700; letter-spacing: -.04em; line-height: 1; }
 .goszip-auth-tagline { margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--type-xs); line-height: 1.45; }
 .goszip-auth-page > section { max-width: 448px; }
 .goszip-auth-card {

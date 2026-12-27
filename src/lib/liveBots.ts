@@ -3,7 +3,6 @@ import ChatPresenceModel from '@/models/ChatPresence';
 import LiveBot from '@/models/LiveBot';
 import User from '@/models/User';
 import { canUseAutoReply } from '@/lib/badges';
-import { computeAge } from '@/lib/profile';
 import {
   generateLiveBotAutoReply,
   hasAdultReplyIntent,
@@ -112,12 +111,8 @@ export async function createLiveBotAutoReply({
   const adultIntent = hasAdultReplyIntent(message);
   let text: string | null;
   if (adultIntent) {
-    const [recipient, botProfile] = await Promise.all([
-      User.findById(recipientId).select('dateOfBirth'),
-      User.findById(botUserId).select('gender'),
-    ]);
+    const botProfile = await User.findById(botUserId).select('gender');
     if (botProfile?.gender !== 'female') return null;
-    // if ((computeAge(recipient?.dateOfBirth) ?? 0) < 18 || botProfile?.gender !== 'female') return null;
     text = engine(message, { allowAdult: true, chatId: `${botUserId}:${recipientId}` });
   } else {
     const consecutiveGreetings = isGreetingOnly(message)

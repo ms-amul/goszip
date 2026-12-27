@@ -10,7 +10,6 @@
     radial-gradient(52rem 38rem at 82% 4%, var(--accent-soft), transparent 70%),
     radial-gradient(44rem 32rem at 4% 42%, var(--accent-soft-2), transparent 72%),
     var(--background);
-  font-family: var(--font-home-sans), var(--font-geist-sans), sans-serif;
 }
 /* Landing page editorial direction */
 .goszip-home { --home-bg: #080807; --home-panel: #11110f; --home-panel-alt: #0d0d0c; --home-ink: #f4f1e9; --home-dim: #a29d91; --home-secondary: #b1ada4; --home-muted: #918d84; --home-line: #ffffff14; --home-line-strong: #ffffff28; --home-control-bg: #ffffff08; --home-art-wash: #bd732322; --home-nav-bg: rgba(10, 10, 9, .48); --home-nav-shadow: 0 12px 36px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .1); --home-heading-shadow: 0 12px 40px rgba(0, 0, 0, .82), 0 2px 14px rgba(0, 0, 0, .65); --home-accent: var(--accent); --home-accent-text: var(--accent-text); color: var(--home-ink); background: var(--home-bg); font-family: var(--font-geist-sans), Arial, sans-serif; }

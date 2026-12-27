@@ -1,6 +1,20 @@
 import type { Metadata } from 'next';
+import { Geist, Plus_Jakarta_Sans } from 'next/font/google';
 import GoszipEntry from '@/app/components/GoszipEntry';
 import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE } from '@/lib/site';
+
+const geistSans = Geist({
+  variable: '--font-geist-sans',
+  subsets: ['latin'],
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  variable: '--font-home-sans',
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: SITE_TITLE,
@@ -69,7 +83,9 @@ export default async function Home({ searchParams }: PageProps<'/'>) {
           __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
         }}
       />
-      <GoszipEntry initialHasChatParams={initialHasChatParams} />
+      <div className={`${geistSans.variable} ${plusJakartaSans.variable} contents`}>
+        <GoszipEntry initialHasChatParams={initialHasChatParams} />
+      </div>
     </>
   );
 }
