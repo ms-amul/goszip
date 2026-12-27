@@ -220,14 +220,14 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. Mutable public static media (backgrounds, role badges, icons) -> instant cache + background refresh on new deploys
+  // 3. Static public media (backgrounds, weather SVGs, role badges, icons) -> instant cache-first (purged on CACHE_VERSION bump)
   if (
     url.pathname.startsWith('/bg/') ||
     url.pathname.startsWith('/roles/') ||
     url.pathname.startsWith('/icons/') ||
     url.pathname === '/icon.svg'
   ) {
-    event.respondWith(staleWhileRevalidate(request, STATIC_MEDIA_CACHE, 120));
+    event.respondWith(cacheFirst(request, STATIC_MEDIA_CACHE, 140));
     return;
   }
 

@@ -52,6 +52,22 @@ export async function PATCH(request: NextRequest) {
       : 'none';
 
     await connectDB();
+    const existing = await SiteTheme.findOne({ key: 'global' }).lean();
+    const rawExistingVersion = typeof existing?.version === 'number' ? existing.version : 1;
+    const baseVersion =
+      rawExistingVersion >= 1 && rawExistingVersion < 10
+        ? Math.round(rawExistingVersion * 10) / 10
+        : 1;
+
+    const lightChangedToCustom =
+      Boolean(lightResult.value) && lightResult.value !== (existing?.chatBgLight ?? '');
+    const darkChangedToCustom =
+      Boolean(darkResult.value) && darkResult.value !== (existing?.chatBgDark ?? '');
+    const nextVersion =
+      lightChangedToCustom || darkChangedToCustom
+        ? Math.round((baseVersion + 0.1) * 10) / 10
+        : baseVersion;
+
     const updated = await SiteTheme.findOneAndUpdate(
       { key: 'global' },
       {
@@ -60,8 +76,8 @@ export async function PATCH(request: NextRequest) {
           chatBgLight: lightResult.value,
           chatBgDark: darkResult.value,
           sidebarWeather,
+          version: nextVersion,
         },
-        $inc: { version: 1 },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();

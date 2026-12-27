@@ -2640,8 +2640,8 @@ export default function AdminPage() {
                     Chat Wallpapers &amp; Occasion Themes
                   </h2>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    Default uses lightweight WhatsApp-style SVG patterns. Add custom HTTPS image URLs for holidays or events; clients cache version{' '}
-                    <span className="font-semibold text-[var(--text-primary)]">v{siteThemeConfig.version}</span> until you save an update.
+                    Default WhatsApp &amp; weather presets use cached local SVGs. Only new custom wallpaper URLs bump the wallpaper cache version (currently{' '}
+                    <span className="font-semibold text-[var(--text-primary)]">v{siteThemeConfig.version}</span>).
                   </p>
                 </div>
                 <button

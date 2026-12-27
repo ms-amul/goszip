@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const theme = await getSiteTheme();
-    const etag = `"theme-v${theme.version}"`;
+    const etag = `"theme-v${theme.version}-${theme.sidebarWeather}-${theme.chatBgLight ? 1 : 0}${theme.chatBgDark ? 1 : 0}"`;
     const ifNoneMatch = request.headers.get('if-none-match');
     if (ifNoneMatch && ifNoneMatch === etag) {
       return new NextResponse(null, {
