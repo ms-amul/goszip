@@ -19,23 +19,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const canViewIp = canViewIpInfo(current);
     const person = await User.findById(id).select(
       'username role profileImage gender status badges dateOfBirth createdAt isGuest' +
-        (canViewIp ? ' adminIpOverride adminIpOverrideEnabled adminIpLocation lastIpLocation +lastIp' : '')
+        (canViewIp ? ' adminTweaked lastIpLocation +lastIp' : '')
     );
     if (!person) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     const isSelf = person._id.toString() === current._id.toString();
     const dob = dateOnly(person.dateOfBirth);
-    const hasAdminIpOverride = Boolean(person.adminIpOverrideEnabled && person.adminIpOverride);
     let privateNetwork: Record<string, unknown> = {};
     if (canViewIp) {
-      const effectiveIp = (hasAdminIpOverride ? person.adminIpOverride : person.get('lastIp')) || '';
-      let resolvedLocation: Partial<IpLocationDetails> = hasAdminIpOverride
-        ? (person.get('adminIpLocation') as Partial<IpLocationDetails> | undefined) || {}
-        : (person.get('lastIpLocation') as Partial<IpLocationDetails> | undefined) || {};
-      if (hasAdminIpOverride && !hasLocationDetails(resolvedLocation)) {
+      const effectiveIp = (person.get('lastIp') as string | undefined) || '';
+      let resolvedLocation: Partial<IpLocationDetails> =
+        (person.get('lastIpLocation') as Partial<IpLocationDetails> | undefined) || {};
+      if (person.adminTweaked && effectiveIp && !hasLocationDetails(resolvedLocation)) {
         const lookedUp = await lookupIpLocation(effectiveIp);
         if (lookedUp) {
           resolvedLocation = lookedUp;
-          await User.collection.updateOne({ _id: person._id }, { $set: { adminIpLocation: lookedUp } });
+          await User.collection.updateOne({ _id: person._id }, { $set: { lastIpLocation: lookedUp } });
         }
       }
       privateNetwork = {

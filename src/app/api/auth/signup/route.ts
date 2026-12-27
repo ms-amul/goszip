@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
     const network = getRequestNetworkInfo(request);
     const user = await User.create({
-      username, usernameLower: username.toLowerCase(), passwordHash, profileImage: parsed.data.profileImage, gender: parsed.data.gender, lastIp: network.ip,
+      username, passwordHash, profileImage: parsed.data.profileImage, gender: parsed.data.gender, lastIp: network.ip,
       lastIpLocation: { city: network.city || '', region: network.region || '', country: network.country || '', latitude: network.latitude || '', longitude: network.longitude || '' }
     });
     await ensureLoungeMembership(user._id.toString());

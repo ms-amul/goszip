@@ -60,7 +60,6 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'That username is already taken.' }, { status: 409 });
       }
       updates.username = username;
-      updates.usernameLower = username.toLowerCase();
     }
     const isGuestAccount = Boolean(current.isGuest);
     if (!isGuestAccount && parsed.data.profileImage !== undefined) updates.profileImage = parsed.data.profileImage;

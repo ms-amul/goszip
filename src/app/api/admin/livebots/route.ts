@@ -101,7 +101,6 @@ export async function POST(request: NextRequest) {
 
     const user = await User.create({
       username,
-      usernameLower: username.toLowerCase(),
       passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
       profileImage,
       gender,

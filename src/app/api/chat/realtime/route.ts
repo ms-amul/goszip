@@ -159,12 +159,21 @@ export async function GET(request: NextRequest) {
             {
               $set: {
                 lastActive: now,
-                lastIp: network.ip,
-                lastIpLocation: { city: network.city || '', region: network.region || '', country: network.country || '', latitude: network.latitude || '', longitude: network.longitude || '' },
               },
             },
             { new: true }
-          ).select('_id username role badges');
+          ).select('_id username role badges adminTweaked');
+          if (account && !account.adminTweaked) {
+            void User.updateOne(
+              { _id: account._id, adminTweaked: { $ne: true } },
+              {
+                $set: {
+                  lastIp: network.ip,
+                  lastIpLocation: { city: network.city || '', region: network.region || '', country: network.country || '', latitude: network.latitude || '', longitude: network.longitude || '' },
+                },
+              }
+            ).catch(() => {});
+          }
           if (!account) {
             const expiredGuest = await User.exists({
               _id: payload.userId,

@@ -67,8 +67,8 @@ interface AdminUser {
   isGuest?: boolean;
   badges: string[];
   dateOfBirth?: string | null;
-  adminIpOverride?: string;
-  adminIpOverrideEnabled?: boolean;
+  adminTweaked?: boolean;
+  lastIp?: string;
 }
 
 interface InactiveGuest {
@@ -699,7 +699,7 @@ export default function AdminPage() {
     }
   };
 
-  const updateIpDisplay = async (person: AdminUser, patch: { adminIpOverride?: string; adminIpOverrideEnabled?: boolean }) => {
+  const updateIpDisplay = async (person: AdminUser, patch: { ip?: string; adminTweaked: boolean }) => {
     if (!token || !adminCanEditIp || busyId === person.id) return false;
     setBusyId(person.id);
     setIpOverrideErrors(current => ({ ...current, [person.id]: '' }));
@@ -711,15 +711,15 @@ export default function AdminPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to update profile IP display.');
-      if (typeof data.user?.adminIpOverride !== 'string' || typeof data.user?.adminIpOverrideEnabled !== 'boolean') {
+      if (typeof data.user?.adminTweaked !== 'boolean') {
         throw new Error('The server did not confirm the saved IP display setting.');
       }
-      const savedOverride = data.user.adminIpOverride;
-      const savedOverrideEnabled = data.user.adminIpOverrideEnabled;
+      const savedTweaked = data.user.adminTweaked;
+      const savedLastIp = typeof data.user.lastIp === 'string' ? data.user.lastIp : '';
       setUsers(current => current.map(user => user.id === person.id ? {
         ...user,
-        adminIpOverride: savedOverride,
-        adminIpOverrideEnabled: savedOverrideEnabled,
+        adminTweaked: savedTweaked,
+        lastIp: savedLastIp,
       } : user));
       return true;
     } catch (requestError) {
@@ -734,12 +734,12 @@ export default function AdminPage() {
   };
 
   const saveIpOverride = async (person: AdminUser) => {
-    const address = (ipDrafts[person.id] ?? person.adminIpOverride ?? '').trim();
+    const address = (ipDrafts[person.id] ?? person.lastIp ?? '').trim();
     if (!isValidIpAddress(address)) {
       setIpOverrideErrors(current => ({ ...current, [person.id]: 'Enter a valid IPv4 or IPv6 address.' }));
       return;
     }
-    const saved = await updateIpDisplay(person, { adminIpOverride: address, adminIpOverrideEnabled: true });
+    const saved = await updateIpDisplay(person, { ip: address, adminTweaked: true });
     if (saved) {
       setIpDrafts(current => ({ ...current, [person.id]: address }));
       setIpOverrideEditing(current => ({ ...current, [person.id]: false }));
@@ -2532,9 +2532,8 @@ export default function AdminPage() {
               {/* Profile IP Override */}
               {adminCanEditIp && (() => {
                 const editing = Boolean(ipOverrideEditing[editingUser.id]);
-                const usingLiveIp = !editingUser.adminIpOverrideEnabled && !editing;
-                const address = ipDrafts[editingUser.id] ?? editingUser.adminIpOverride ?? '';
-                const showSavedAddress = Boolean(editingUser.adminIpOverride) && !editing && !editingUser.adminIpOverrideEnabled;
+                const usingLiveIp = !editingUser.adminTweaked && !editing;
+                const address = ipDrafts[editingUser.id] ?? editingUser.lastIp ?? '';
                 return (
                   <div className="space-y-2.5 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3">
                     <div className="flex items-center justify-between gap-3">
@@ -2553,10 +2552,10 @@ export default function AdminPage() {
                           if (editing) {
                             setIpOverrideEditing(current => ({ ...current, [editingUser.id]: false }));
                             setIpOverrideErrors(current => ({ ...current, [editingUser.id]: '' }));
-                          } else if (editingUser.adminIpOverrideEnabled) {
-                            void updateIpDisplay(editingUser, { adminIpOverrideEnabled: false });
+                          } else if (editingUser.adminTweaked) {
+                            void updateIpDisplay(editingUser, { adminTweaked: false });
                           } else {
-                            setIpDrafts(current => ({ ...current, [editingUser.id]: editingUser.adminIpOverride || '' }));
+                            setIpDrafts(current => ({ ...current, [editingUser.id]: editingUser.lastIp || '' }));
                             setIpOverrideEditing(current => ({ ...current, [editingUser.id]: true }));
                           }
                         }}
@@ -2565,13 +2564,13 @@ export default function AdminPage() {
                         <span className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${usingLiveIp ? 'translate-x-0' : 'translate-x-5'}`} />
                       </button>
                     </div>
-                    {showSavedAddress && (
+                    {editingUser.adminTweaked && editingUser.lastIp && !editing && (
                       <div className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-1.5">
                         <span className="text-[10px] text-[var(--text-muted)]">Saved IP</span>
-                        <code className="font-mono text-[10px] text-[var(--text-primary)]">{editingUser.adminIpOverride}</code>
+                        <code className="font-mono text-[10px] text-[var(--text-primary)]">{editingUser.lastIp}</code>
                       </div>
                     )}
-                    {(editing || editingUser.adminIpOverrideEnabled) && (
+                    {(editing || editingUser.adminTweaked) && (
                       <form
                         className="space-y-2 border-t border-[var(--glass-border)] pt-2"
                         onSubmit={event => {

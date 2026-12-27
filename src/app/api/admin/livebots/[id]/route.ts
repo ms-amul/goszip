@@ -70,7 +70,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const duplicate = await User.exists({ _id: { $ne: user._id }, username: { $regex: `^${username}$`, $options: 'i' } });
       if (duplicate) return NextResponse.json({ error: 'That username is already in use.' }, { status: 409 });
       user.username = username;
-      user.usernameLower = username.toLowerCase();
     }
     if (profileImage !== undefined) user.profileImage = profileImage;
     if (gender !== undefined) user.gender = gender;

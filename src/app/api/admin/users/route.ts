@@ -19,8 +19,8 @@ interface AdminUserRecord {
   isGuest?: boolean;
   badges?: string[];
   dateOfBirth?: Date | null;
-  adminIpOverride?: string;
-  adminIpOverrideEnabled?: boolean;
+  adminTweaked?: boolean;
+  lastIp?: string;
 }
 
 export async function GET(request: NextRequest) {
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     const query: Record<string, unknown> = {};
     if (search) query.username = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     const users = await User.find(query)
-      .select('_id username role createdAt lastActive profileImage gender badges dateOfBirth isGuest adminIpOverride adminIpOverrideEnabled')
+      .select('_id username role createdAt lastActive profileImage gender badges dateOfBirth isGuest adminTweaked +lastIp')
       .sort({ createdAt: -1 })
       .limit(250)
       .lean() as unknown as AdminUserRecord[];
@@ -51,8 +51,8 @@ export async function GET(request: NextRequest) {
         isGuest: Boolean(user.isGuest),
         badges: user.badges || [],
         dateOfBirth: user.dateOfBirth || null,
-        adminIpOverride: user.adminIpOverride || '',
-        adminIpOverrideEnabled: Boolean(user.adminIpOverrideEnabled)
+        adminTweaked: Boolean(user.adminTweaked),
+        lastIp: user.adminTweaked ? (user.lastIp || '') : ''
       }))
     });
   } catch (error) {

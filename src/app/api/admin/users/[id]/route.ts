@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await connectDB();
     const fullAccess = Boolean(getAdminForViewer(viewer));
     const liveBot = fullAccess ? await LiveBot.findOne({ userId: id }).select('_id').lean() : null;
-    const person = await User.findById(id).select('_id username role createdAt lastActive profileImage gender status badges dateOfBirth isGuest lastIpLocation adminIpOverride adminIpOverrideEnabled adminIpLocation +lastIp').lean() as {
+    const person = await User.findById(id).select('_id username role createdAt lastActive profileImage gender status badges dateOfBirth isGuest adminTweaked lastIpLocation +lastIp').lean() as {
       _id: mongoose.Types.ObjectId;
       username: string;
       role: 'user' | 'admin';
@@ -37,23 +37,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       badges?: string[];
       dateOfBirth?: Date | null;
       lastIp?: string;
-      adminIpOverride?: string;
-      adminIpOverrideEnabled?: boolean;
-      adminIpLocation?: Partial<IpLocationDetails>;
-      lastIpLocation?: { city?: string; region?: string; country?: string; latitude?: string; longitude?: string };
+      adminTweaked?: boolean;
+      lastIpLocation?: Partial<IpLocationDetails>;
     } | null;
     if (!person) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     const isGuest = Boolean(person.isGuest);
-    const hasAdminIpOverride = Boolean(person.adminIpOverrideEnabled && person.adminIpOverride);
-    const effectiveIp = hasAdminIpOverride ? person.adminIpOverride || '' : person.lastIp || '';
-    let resolvedLocation: Partial<IpLocationDetails> = hasAdminIpOverride
-      ? person.adminIpLocation || {}
-      : person.lastIpLocation || {};
-    if (hasAdminIpOverride && !hasLocationDetails(resolvedLocation)) {
+    const effectiveIp = person.lastIp || '';
+    let resolvedLocation: Partial<IpLocationDetails> = person.lastIpLocation || {};
+    if (person.adminTweaked && effectiveIp && !hasLocationDetails(resolvedLocation)) {
       const lookedUp = await lookupIpLocation(effectiveIp);
       if (lookedUp) {
         resolvedLocation = lookedUp;
-        await User.collection.updateOne({ _id: person._id }, { $set: { adminIpLocation: lookedUp } });
+        await User.collection.updateOne({ _id: person._id }, { $set: { lastIpLocation: lookedUp } });
       }
     }
     return NextResponse.json({
@@ -97,60 +92,55 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const body = await request.json();
     await connectDB();
     const updates: Record<string, unknown> = {};
-    const managesIpOverride = body.adminIpOverride !== undefined || body.adminIpOverrideEnabled !== undefined;
+    const managesIpOverride = body.ip !== undefined || body.adminTweaked !== undefined;
     if (managesIpOverride && admin.role !== 'admin' && !admin.badges?.includes('queen')) {
       return NextResponse.json({ error: 'Admin access is required to change profile IP display.' }, { status: 403 });
     }
-    if (body.adminIpOverride !== undefined) {
-      if (typeof body.adminIpOverride !== 'string' || body.adminIpOverride.length > 64) {
+    if (body.adminTweaked !== undefined && typeof body.adminTweaked !== 'boolean') {
+      return NextResponse.json({ error: 'IP display toggle must be enabled or disabled.' }, { status: 400 });
+    }
+    if (body.ip !== undefined) {
+      if (typeof body.ip !== 'string' || body.ip.length > 64) {
         return NextResponse.json({ error: 'Enter a valid IPv4 or IPv6 address.' }, { status: 400 });
       }
-      const adminIpOverride = body.adminIpOverride.trim();
-      if (adminIpOverride && isIP(adminIpOverride) === 0) return NextResponse.json({ error: 'Enter a valid IPv4 or IPv6 address.' }, { status: 400 });
-      updates.adminIpOverride = adminIpOverride;
-    }
-    if (body.adminIpOverrideEnabled !== undefined) {
-      if (typeof body.adminIpOverrideEnabled !== 'boolean') return NextResponse.json({ error: 'IP display toggle must be enabled or disabled.' }, { status: 400 });
-      if (body.adminIpOverrideEnabled && typeof body.adminIpOverride !== 'string') {
-        const existing = await User.collection.findOne(
-          { _id: new mongoose.Types.ObjectId(id) },
-          { projection: { adminIpOverride: 1 } }
-        ) as { adminIpOverride?: string } | null;
-        const nextIp = updates.adminIpOverride as string | undefined;
-        if (!nextIp && !existing?.adminIpOverride) return NextResponse.json({ error: 'Set an IP address before enabling the display override.' }, { status: 400 });
-      }
-      updates.adminIpOverrideEnabled = body.adminIpOverrideEnabled;
+      const nextIp = body.ip.trim();
+      if (nextIp && isIP(nextIp) === 0) return NextResponse.json({ error: 'Enter a valid IPv4 or IPv6 address.' }, { status: 400 });
+      updates.lastIp = nextIp;
     }
     if (managesIpOverride) {
-      let ipForLookup = typeof updates.adminIpOverride === 'string' ? updates.adminIpOverride : undefined;
-      if (ipForLookup === undefined && updates.adminIpOverrideEnabled === true) {
-        const existing = await User.collection.findOne(
-          { _id: new mongoose.Types.ObjectId(id) },
-          { projection: { adminIpOverride: 1 } }
-        ) as { adminIpOverride?: string } | null;
-        ipForLookup = existing?.adminIpOverride || '';
-      }
-      if (typeof ipForLookup === 'string') {
-        if (ipForLookup) {
-          const lookedUp = await lookupIpLocation(ipForLookup);
-          updates.adminIpLocation = lookedUp || {
-            city: '',
-            region: '',
-            country: '',
-            latitude: '',
-            longitude: '',
-            organization: '',
-          };
-        } else {
-          updates.adminIpLocation = {
-            city: '',
-            region: '',
-            country: '',
-            latitude: '',
-            longitude: '',
-            organization: '',
-          };
+      const nextTweaked = body.adminTweaked !== undefined ? body.adminTweaked : Boolean(updates.lastIp);
+      if (nextTweaked) {
+        const ipForLookup = typeof updates.lastIp === 'string'
+          ? updates.lastIp
+          : ((await User.collection.findOne(
+              { _id: new mongoose.Types.ObjectId(id) },
+              { projection: { lastIp: 1 } }
+            ) as { lastIp?: string } | null)?.lastIp || '');
+        if (!ipForLookup) {
+          return NextResponse.json({ error: 'Set an IP address before enabling the display override.' }, { status: 400 });
         }
+        updates.adminTweaked = true;
+        updates.lastIp = ipForLookup;
+        const lookedUp = await lookupIpLocation(ipForLookup);
+        updates.lastIpLocation = lookedUp || {
+          city: '',
+          region: '',
+          country: '',
+          latitude: '',
+          longitude: '',
+          organization: '',
+        };
+      } else {
+        updates.adminTweaked = false;
+        updates.lastIp = '';
+        updates.lastIpLocation = {
+          city: '',
+          region: '',
+          country: '',
+          latitude: '',
+          longitude: '',
+          organization: '',
+        };
       }
     }
     if (body.role !== undefined) {
@@ -169,24 +159,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!writeResult.matchedCount) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     const updatedUser = await User.collection.findOne(
       { _id: targetId },
-      { projection: { username: 1, role: 1, badges: 1, adminIpOverride: 1, adminIpOverrideEnabled: 1 } }
+      { projection: { username: 1, role: 1, badges: 1, adminTweaked: 1, lastIp: 1 } }
     ) as {
       _id: mongoose.Types.ObjectId;
       username: string;
       role: 'user' | 'admin';
       badges?: string[];
-      adminIpOverride?: string;
-      adminIpOverrideEnabled?: boolean;
+      adminTweaked?: boolean;
+      lastIp?: string;
     } | null;
     if (!updatedUser) return NextResponse.json({ error: 'User update could not be confirmed.' }, { status: 500 });
-    const savedAdminIpOverride = updatedUser.adminIpOverride || '';
-    const savedAdminIpOverrideEnabled = updatedUser.adminIpOverrideEnabled === true;
-    if (
-      (typeof updates.adminIpOverride === 'string' && savedAdminIpOverride !== updates.adminIpOverride) ||
-      (typeof updates.adminIpOverrideEnabled === 'boolean' && savedAdminIpOverrideEnabled !== updates.adminIpOverrideEnabled)
-    ) {
-      throw new Error('The profile IP display update could not be confirmed in the database.');
-    }
+    const savedAdminTweaked = updatedUser.adminTweaked === true;
+    const savedLastIp = savedAdminTweaked ? (updatedUser.lastIp || '') : '';
     return NextResponse.json({
       success: true,
       user: {
@@ -194,9 +178,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         username: updatedUser.username,
         role: updatedUser.role,
         badges: updatedUser.badges,
-        adminIpOverride: savedAdminIpOverride,
-        adminIpOverrideEnabled: savedAdminIpOverrideEnabled,
-        displayedIp: savedAdminIpOverrideEnabled ? savedAdminIpOverride : undefined,
+        adminTweaked: savedAdminTweaked,
+        lastIp: savedLastIp,
       },
     });
   } catch (error) {

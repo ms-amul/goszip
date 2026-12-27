@@ -24,13 +24,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Incorrect username or password.' }, { status: 401 });
     }
 
-    const network = getRequestNetworkInfo(request);
     user.lastActive = new Date();
-    user.lastIp = network.ip;
-    user.lastIpLocation = {
-      city: network.city || '', region: network.region || '', country: network.country || '',
-      latitude: network.latitude || '', longitude: network.longitude || ''
-    };
+    if (!user.adminTweaked) {
+      const network = getRequestNetworkInfo(request);
+      user.lastIp = network.ip;
+      user.lastIpLocation = {
+        city: network.city || '', region: network.region || '', country: network.country || '',
+        latitude: network.latitude || '', longitude: network.longitude || '', organization: ''
+      };
+    }
     await user.save();
     return NextResponse.json({
       success: true,
