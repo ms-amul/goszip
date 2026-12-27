@@ -122,13 +122,13 @@ html[data-theme='light'] .sidebar-snow-layer {
   background-image: url('/bg/weather-snow-light.svg');
 }
 .sidebar-snow-far {
-  opacity: 0.48;
+  opacity: 0.44;
   background-position: 110px 55px;
-  animation: sidebar-snow-drift-far 15s linear infinite;
+  animation: sidebar-snow-drift-far 18s linear infinite;
 }
 .sidebar-snow-near {
   opacity: 0.94;
-  animation: sidebar-snow-drift-near 9.5s linear infinite;
+  animation: sidebar-snow-drift-near 11.5s linear infinite;
 }
 .sidebar-snow-bokeh {
   position: absolute;
@@ -137,26 +137,35 @@ html[data-theme='light'] .sidebar-snow-layer {
   background-repeat: repeat;
   background-size: 320px 240px;
   opacity: 0.72;
-  animation: sidebar-snow-drift-bokeh 11.5s linear infinite;
+  animation: sidebar-snow-drift-bokeh 9s linear infinite;
   will-change: transform;
 }
 html[data-theme='light'] .sidebar-snow-bokeh {
   background-image: url('/bg/weather-snow-bokeh-light.svg');
   opacity: 0.88;
 }
-html[data-theme='light'] .sidebar-snow-far { opacity: 0.68; }
-html[data-theme='light'] .sidebar-snow-near { opacity: 0.98; }
+html[data-theme='light'] .sidebar-snow-far { opacity: 0.62; }
+html[data-theme='light'] .sidebar-snow-near { opacity: 0.96; }
 @keyframes sidebar-snow-drift-far {
-  0% { transform: translate3d(-14px, 0, 0); }
-  100% { transform: translate3d(14px, 200px, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(10px, 50px, 0); }
+  50% { transform: translate3d(0, 100px, 0); }
+  75% { transform: translate3d(-10px, 150px, 0); }
+  100% { transform: translate3d(0, 200px, 0); }
 }
 @keyframes sidebar-snow-drift-near {
-  0% { transform: translate3d(10px, 0, 0); }
-  100% { transform: translate3d(-16px, 200px, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-14px, 50px, 0); }
+  50% { transform: translate3d(0, 100px, 0); }
+  75% { transform: translate3d(14px, 150px, 0); }
+  100% { transform: translate3d(0, 200px, 0); }
 }
 @keyframes sidebar-snow-drift-bokeh {
-  0% { transform: translate3d(-8px, 0, 0); }
-  100% { transform: translate3d(18px, 240px, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(12px, 60px, 0); }
+  50% { transform: translate3d(0, 120px, 0); }
+  75% { transform: translate3d(-12px, 180px, 0); }
+  100% { transform: translate3d(0, 240px, 0); }
 }
 
 /* Rainfall: Atmospheric rain haze + tapered specular streaks + fine micro-drizzle */
@@ -217,8 +226,8 @@ html[data-theme='light'] .sidebar-rain-drizzle {
 html[data-theme='light'] .sidebar-rain-far { opacity: 0.56; }
 html[data-theme='light'] .sidebar-rain-near { opacity: 0.92; }
 @keyframes sidebar-rain-scroll {
-  0% { transform: translate3d(12px, 0, 0) rotate(8deg); }
-  100% { transform: translate3d(-12px, 180px, 0) rotate(8deg); }
+  0% { transform: translate3d(0, 0, 0) rotate(8deg); }
+  100% { transform: translate3d(0, 180px, 0) rotate(8deg); }
 }
 
 /* Thunderstorm: Cumulonimbus anvil canopy + driving rain sheets + forked lightning */
@@ -234,8 +243,8 @@ html[data-theme='light'] .sidebar-weather-thunderstorm {
 .sidebar-storm-canopy {
   position: absolute;
   top: 0;
-  left: -260px;
-  right: -260px;
+  left: -520px;
+  right: -520px;
   height: 140px;
   background-image: url('/bg/weather-storm.svg');
   background-repeat: repeat-x;
@@ -243,14 +252,14 @@ html[data-theme='light'] .sidebar-weather-thunderstorm {
   opacity: 0.96;
   -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 50%, transparent 100%);
-  animation: sidebar-storm-drift 13s linear infinite;
+  animation: sidebar-storm-drift 18s linear infinite;
   will-change: transform;
 }
 .sidebar-storm-canopy-b {
   position: absolute;
   top: 0;
-  left: -260px;
-  right: -260px;
+  left: -520px;
+  right: -520px;
   height: 140px;
   background-image: url('/bg/weather-storm.svg');
   background-repeat: repeat-x;
@@ -259,7 +268,7 @@ html[data-theme='light'] .sidebar-weather-thunderstorm {
   opacity: 0.72;
   -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
-  animation: sidebar-storm-drift-reverse 19s linear infinite;
+  animation: sidebar-storm-drift-reverse 26s linear infinite;
   will-change: transform;
 }
 html[data-theme='light'] .sidebar-storm-canopy {
@@ -294,16 +303,16 @@ html[data-theme='light'] .sidebar-storm-layer {
   animation: sidebar-storm-scroll 0.62s linear infinite;
 }
 @keyframes sidebar-storm-scroll {
-  0% { transform: translate3d(24px, 0, 0) rotate(15deg); }
-  100% { transform: translate3d(-22px, 180px, 0) rotate(15deg); }
+  0% { transform: translate3d(0, 0, 0) rotate(15deg); }
+  100% { transform: translate3d(0, 180px, 0) rotate(15deg); }
 }
 @keyframes sidebar-storm-drift {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(260px, 0, 0); }
+  100% { transform: translate3d(520px, 0, 0); }
 }
 @keyframes sidebar-storm-drift-reverse {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-260px, 0, 0); }
+  100% { transform: translate3d(-520px, 0, 0); }
 }
 
 .sidebar-thunder-flash {
@@ -360,7 +369,7 @@ html[data-theme='light'] .sidebar-weather-cloudy {
 }
 .sidebar-cloud-band {
   position: absolute;
-  inset: -8px -260px 0;
+  inset: -8px -520px 0;
   background-image: url('/bg/weather-clouds.svg');
   background-repeat: repeat-x;
   background-size: 520px 120px;
@@ -368,13 +377,13 @@ html[data-theme='light'] .sidebar-weather-cloudy {
 }
 .sidebar-cloud-band-a {
   opacity: 0.92;
-  animation: sidebar-cloud-scroll 11.5s linear infinite;
+  animation: sidebar-cloud-scroll 16s linear infinite;
 }
 .sidebar-cloud-band-b {
   top: 10px;
   opacity: 0.70;
   background-position: 200px 0;
-  animation: sidebar-cloud-scroll-reverse 17s linear infinite;
+  animation: sidebar-cloud-scroll-reverse 23s linear infinite;
 }
 .sidebar-cloud-haze {
   position: absolute;
@@ -385,11 +394,11 @@ html[data-theme='light'] .sidebar-cloud-band-a { opacity: 0.96; }
 html[data-theme='light'] .sidebar-cloud-band-b { opacity: 0.78; }
 @keyframes sidebar-cloud-scroll {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(260px, 0, 0); }
+  100% { transform: translate3d(520px, 0, 0); }
 }
 @keyframes sidebar-cloud-scroll-reverse {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-260px, 0, 0); }
+  100% { transform: translate3d(-520px, 0, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
