@@ -95,7 +95,8 @@ async function pfpCacheFirst(request, cacheName, maxEntries) {
   }
 
   const response = await fetch(request);
-  if (cache && response && response.ok) {
+  const contentLen = Number(response?.headers?.get('content-length') || 0);
+  if (cache && response && response.ok && (!contentLen || contentLen <= 1_500_000)) {
     try {
       const headers = new Headers(response.headers);
       headers.set('x-goszip-cached-at', String(Date.now()));
@@ -127,34 +128,30 @@ async function externalImageCacheFirst(request, cacheName, maxEntries) {
       const tsHeader = cached.headers.get('x-goszip-cached-at');
       const dateHeader = cached.headers.get('date');
       const cachedAt = tsHeader ? Number(tsHeader) : dateHeader ? Date.parse(dateHeader) : 0;
-      if (!cachedAt || Date.now() - cachedAt < PFP_TTL_MS) {
+      if (cachedAt && Date.now() - cachedAt < PFP_TTL_MS) {
         return cached;
       }
     }
   }
 
   const response = await fetch(request);
-  if (cache && response) {
-    if (response.ok) {
-      try {
-        const headers = new Headers(response.headers);
-        headers.set('x-goszip-cached-at', String(Date.now()));
-        const stamped = new Response(response.clone().body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers,
-        });
-        cache
-          .put(request, stamped)
-          .then(() => trimCache(cacheName, maxEntries))
-          .catch(() => {});
-      } catch {
-        cache
-          .put(request, response.clone())
-          .then(() => trimCache(cacheName, maxEntries))
-          .catch(() => {});
-      }
-    } else if (response.type === 'opaque') {
+  const contentLen = Number(response?.headers?.get('content-length') || 0);
+  // Only cache CORS-readable (response.ok) images under 1.5 MB; skip opaque responses
+  // so Android Chrome never applies ~7 MB quota padding per cross-origin image.
+  if (cache && response && response.ok && (!contentLen || contentLen <= 1_500_000)) {
+    try {
+      const headers = new Headers(response.headers);
+      headers.set('x-goszip-cached-at', String(Date.now()));
+      const stamped = new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+      cache
+        .put(request, stamped)
+        .then(() => trimCache(cacheName, maxEntries))
+        .catch(() => {});
+    } catch {
       cache
         .put(request, response.clone())
         .then(() => trimCache(cacheName, maxEntries))
@@ -195,28 +192,33 @@ self.addEventListener('fetch', event => {
   // Never interfere with local dev HMR / unhashed chunks.
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return;
 
-  // Cross-origin user-provided image/GIF URLs -> 1-day client cache with instant invalidation on PFP update
+  // Cross-origin user-provided PFP URLs (skip GIPHY GIFs so chat/picker GIFs never evict PFP cache)
   if (url.origin !== self.location.origin) {
-    if (url.protocol === 'https:' && request.destination === 'image') {
-      event.respondWith(externalImageCacheFirst(request, PFP_CACHE, 220));
+    if (
+      url.protocol === 'https:' &&
+      request.destination === 'image' &&
+      !url.hostname.endsWith('.giphy.com') &&
+      url.hostname !== 'giphy.com'
+    ) {
+      event.respondWith(externalImageCacheFirst(request, PFP_CACHE, 60));
     }
     return;
   }
 
-  // Never intercept navigations, RSC Flight payloads, APIs, WebSocket upgrades, or admin routes.
+  // Never intercept navigations, RSC Flight payloads, APIs, WebSocket upgrades, or admin/management routes.
   if (request.mode === 'navigate' || url.searchParams.has('_rsc')) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/management')) return;
   if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') return;
 
   // 1. Production immutable hashed Next.js JS/CSS/font chunks
   if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(cacheFirst(request, NEXT_CHUNKS_CACHE, 160));
+    event.respondWith(cacheFirst(request, NEXT_CHUNKS_CACHE, 60));
     return;
   }
 
   // 2. User PFPs (1-day cache-first with instant invalidation on profile update)
   if (url.pathname.startsWith('/pfp/')) {
-    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 160));
+    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 60));
     return;
   }
 
@@ -227,7 +229,7 @@ self.addEventListener('fetch', event => {
     url.pathname.startsWith('/icons/') ||
     url.pathname === '/icon.svg'
   ) {
-    event.respondWith(cacheFirst(request, STATIC_MEDIA_CACHE, 140));
+    event.respondWith(cacheFirst(request, STATIC_MEDIA_CACHE, 50));
     return;
   }
 
@@ -236,13 +238,13 @@ self.addEventListener('fetch', event => {
     url.pathname.startsWith('/audio/') ||
     url.pathname === '/notification.mp3'
   ) {
-    event.respondWith(cacheFirst(request, STATIC_MEDIA_CACHE, 120));
+    event.respondWith(cacheFirst(request, STATIC_MEDIA_CACHE, 50));
     return;
   }
 
   // 5. All /_next/image requests (local PFPs + external HTTPS user URLs) -> 1-day cache-first
   if (url.pathname === '/_next/image') {
-    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 220));
+    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 60));
   }
 });
 
