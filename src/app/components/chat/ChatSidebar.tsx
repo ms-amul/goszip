@@ -239,14 +239,6 @@ export default function ChatSidebar({
           sidebarOpen ? 'translate-x-0 shadow-[18px_0_48px_rgba(0,0,0,0.22)]' : '-translate-x-full shadow-none'
         }`}
       >
-        {sidebarWeather !== 'none' && (
-          <div
-            className="pointer-events-none absolute inset-0 isolate overflow-hidden rounded-r-[16px]"
-            style={{ clipPath: 'inset(0 round 0 16px 16px 0)' }}
-          >
-            <SidebarWeatherBackdrop preset={sidebarWeather} />
-          </div>
-        )}
         {sidebarOpen && (
           <button
             type="button"
@@ -260,7 +252,8 @@ export default function ChatSidebar({
         )}
 
         {/* Top User Profile Header + Centered Actions + Proper Red Inward Logout Semicircle */}
-        <header className="relative z-[1] flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-tr-[16px] py-3 pl-3 pr-12">
+        <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-tr-[16px] py-3 pl-3 pr-12">
+          {sidebarWeather !== 'none' && <SidebarWeatherBackdrop preset={sidebarWeather} />}
           <button
             type="button"
             onClick={() => onOpenProfile(user.id)}
@@ -335,7 +328,7 @@ export default function ChatSidebar({
         </header>
 
         {/* Separated, Lifted Frosted Lower Sidebar Card */}
-        <div className="sidebar-lifted-card relative z-[1] mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
+        <div className="sidebar-lifted-card relative z-10 mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
         {/* Segmented Slider Tabs */}
         <nav
           aria-label="Chat sections"

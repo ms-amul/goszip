@@ -3,12 +3,8 @@
    Uses cached dark & light-tuned SVG sprites + pure GPU translate3d/scale3d/opacity. */
 
 .sidebar-weather-backdrop {
-  contain: strict;
+  contain: layout paint;
   pointer-events: none;
-}
-
-.sidebar-weather-only {
-  border-radius: 0 16px 16px 0;
 }
 
 .chat-wallpaper-weather-layer {
