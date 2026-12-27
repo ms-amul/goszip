@@ -17,13 +17,13 @@ html[data-theme='light'] .chat-wallpaper-weather-layer {
 
 /* Sunshine: Volumetric golden-hour corona + diagonal crepuscular shafts + optical lens pulse */
 .sidebar-weather-sunshine {
-  background: linear-gradient(135deg, transparent 30%, rgba(251, 191, 36, 0.14) 100%);
+  background: linear-gradient(135deg, transparent 35%, rgba(251, 191, 36, 0.07) 100%);
 }
 html[data-theme='light'] .sidebar-weather-sunshine {
   background: linear-gradient(135deg, transparent 28%, rgba(245, 158, 11, 0.18) 100%);
 }
 .chat-wallpaper-weather-layer.sidebar-weather-sunshine {
-  background: radial-gradient(70% 55% at 88% 8%, rgba(251, 191, 36, 0.12), transparent 68%);
+  background: radial-gradient(70% 55% at 88% 8%, rgba(251, 191, 36, 0.06), transparent 68%);
 }
 html[data-theme='light'] .chat-wallpaper-weather-layer.sidebar-weather-sunshine {
   background: radial-gradient(70% 55% at 88% 8%, rgba(245, 158, 11, 0.15), transparent 68%);
@@ -35,11 +35,13 @@ html[data-theme='light'] .chat-wallpaper-weather-layer.sidebar-weather-sunshine 
   background-repeat: no-repeat;
   background-size: cover;
   background-position: right top;
+  opacity: 0.48;
   animation: sidebar-sun-sway 12s ease-in-out infinite alternate;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 html[data-theme='light'] .sidebar-sun-layer {
   background-image: url('/bg/weather-sun-light.svg');
+  opacity: 0.9;
 }
 .sidebar-sun-rays {
   position: absolute;
@@ -48,13 +50,13 @@ html[data-theme='light'] .sidebar-sun-layer {
   background-repeat: no-repeat;
   background-size: cover;
   background-position: right top;
-  opacity: 0.85;
+  opacity: 0.42;
   animation: sidebar-sun-rays-drift 15s ease-in-out infinite alternate;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 html[data-theme='light'] .sidebar-sun-rays {
   background-image: url('/bg/weather-sun-rays-light.svg');
-  opacity: 0.92;
+  opacity: 0.88;
 }
 .sidebar-sun-pulse {
   position: absolute;
@@ -63,12 +65,14 @@ html[data-theme='light'] .sidebar-sun-rays {
   width: 120px;
   height: 120px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 251, 235, 0.42) 0%, rgba(251, 191, 36, 0.14) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(254, 243, 199, 0.18) 0%, rgba(251, 191, 36, 0.06) 48%, transparent 74%);
+  opacity: 0.65;
   animation: sidebar-sun-breathe 6.5s ease-in-out infinite alternate;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 html[data-theme='light'] .sidebar-sun-pulse {
   background: radial-gradient(circle, rgba(254, 243, 199, 0.65) 0%, rgba(245, 158, 11, 0.22) 50%, transparent 74%);
+  opacity: 0.95;
 }
 .chat-wallpaper-weather-layer .sidebar-sun-pulse {
   width: 240px;
@@ -77,16 +81,16 @@ html[data-theme='light'] .sidebar-sun-pulse {
   top: -48px;
 }
 @keyframes sidebar-sun-sway {
-  0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); opacity: 0.82; }
-  100% { transform: translate3d(-8px, 4px, 0) scale3d(1.04, 1.04, 1); opacity: 1; }
+  0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+  100% { transform: translate3d(-8px, 4px, 0) scale3d(1.04, 1.04, 1); }
 }
 @keyframes sidebar-sun-rays-drift {
-  0% { transform: translate3d(4px, -2px, 0) scale3d(1, 1, 1); opacity: 0.65; }
-  100% { transform: translate3d(-10px, 6px, 0) scale3d(1.06, 1.06, 1); opacity: 0.96; }
+  0% { transform: translate3d(4px, -2px, 0) scale3d(1, 1, 1); }
+  100% { transform: translate3d(-10px, 6px, 0) scale3d(1.06, 1.06, 1); }
 }
 @keyframes sidebar-sun-breathe {
-  0% { transform: scale3d(0.95, 0.95, 1); opacity: 0.68; }
-  100% { transform: scale3d(1.12, 1.12, 1); opacity: 1; }
+  0% { transform: scale3d(0.95, 0.95, 1); }
+  100% { transform: scale3d(1.12, 1.12, 1); }
 }
 
 /* Snowfall: Three-plane depth-of-field snow (distant flurries, mid crystals, foreground bokeh) */
@@ -225,36 +229,39 @@ html[data-theme='light'] .sidebar-weather-thunderstorm {
 }
 .sidebar-storm-canopy {
   position: absolute;
-  top: -4px;
+  top: 0;
   left: -260px;
   right: -260px;
-  height: 108px;
+  height: 140px;
   background-image: url('/bg/weather-storm.svg');
   background-repeat: repeat-x;
   background-size: 520px 140px;
-  opacity: 0.98;
+  opacity: 0.96;
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 50%, transparent 100%);
   animation: sidebar-storm-drift 13s linear infinite;
   will-change: transform;
 }
 .sidebar-storm-canopy-b {
   position: absolute;
-  top: 8px;
+  top: 0;
   left: -260px;
   right: -260px;
-  height: 98px;
+  height: 140px;
   background-image: url('/bg/weather-storm.svg');
   background-repeat: repeat-x;
   background-size: 520px 140px;
   background-position: 220px 0;
-  opacity: 0.78;
+  opacity: 0.72;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
   animation: sidebar-storm-drift-reverse 19s linear infinite;
   will-change: transform;
 }
-.chat-wallpaper-weather-layer .sidebar-storm-canopy {
-  height: 156px;
-}
+.chat-wallpaper-weather-layer .sidebar-storm-canopy,
 .chat-wallpaper-weather-layer .sidebar-storm-canopy-b {
-  height: 136px;
+  height: 180px;
+  background-size: 520px 180px;
 }
 .sidebar-storm-layer {
   position: absolute;

@@ -2,6 +2,7 @@
 
 import { useEffect, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
+  ArrowUp,
   CirclePlay as Youtube,
   CornerUpLeft,
   Gamepad2,
@@ -13,6 +14,7 @@ import {
   Play,
   Plus,
   Send,
+  SendHorizontal,
   SkipBack,
   SkipForward,
   Sparkles,
@@ -247,26 +249,38 @@ export default function ChatComposer({
           </div>
         )}
 
-        <div className="flex min-w-0 items-end gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <div
-            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-end gap-1.5 rounded-2xl p-1.5 transition-colors ${
+            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-center rounded-2xl p-1.5 transition-colors ${
+              draft.length > 0 && !shareMenuOpen ? 'gap-0' : 'gap-1.5'
+            } ${
               recordingState !== 'idle' ? 'recording-composer-active' : ''
             } ${!showEffects && anonymousMode ? 'composer-anonymous-lightning' : ''}`}
           >
           {recordingState === 'idle' ? (
             <>
               <div className="relative flex shrink-0 items-center" data-composer-menu>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={onToggleShareMenu}
-                  className="ios-glass-menu-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--gz-muted)] hover:text-[var(--gz-accent-3)] disabled:cursor-not-allowed disabled:opacity-35"
-                  aria-label="Share image, voice message, or YouTube video"
-                  aria-expanded={shareMenuOpen}
-                  title="Share media, voice, or YouTube"
+                <span
+                  className={`inline-flex shrink-0 overflow-hidden transition-[width,opacity,transform] duration-200 ease-out ${
+                    draft.length > 0 && !shareMenuOpen
+                      ? 'pointer-events-none w-0 scale-75 opacity-0'
+                      : 'w-8 scale-100 opacity-100'
+                  }`}
                 >
-                  <Plus className={`h-4 w-4 transition-transform duration-200 ${shareMenuOpen ? 'rotate-45' : ''}`} />
-                </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    tabIndex={draft.length > 0 && !shareMenuOpen ? -1 : 0}
+                    onClick={onToggleShareMenu}
+                    className="ios-glass-menu-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--gz-muted)] hover:text-[var(--gz-accent-3)] disabled:cursor-not-allowed disabled:opacity-35"
+                    aria-label="Share image, voice message, or YouTube video"
+                    aria-expanded={shareMenuOpen}
+                    aria-hidden={draft.length > 0 && !shareMenuOpen}
+                    title="Share media, voice, or YouTube"
+                  >
+                    <Plus className={`h-4 w-4 transition-transform duration-200 ${shareMenuOpen ? 'rotate-45' : ''}`} />
+                  </button>
+                </span>
                 {shareMenuOpen && (
                   <div
                     role="menu"
@@ -537,17 +551,33 @@ export default function ChatComposer({
           )}
           </div>
 
-          {recordingState === 'idle' && (
-            <button
-              type="submit"
-              onPointerDown={event => event.preventDefault()}
-              disabled={disabled || !draft.trim()}
-              aria-label="Send message"
-              className="ios-send-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md transition-[filter,opacity,box-shadow,transform] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Send className="h-4 w-4 translate-x-[0.5px]" />
-            </button>
-          )}
+          {recordingState === 'idle' && (() => {
+            const canSend = !disabled && Boolean(draft.trim());
+            return (
+              <button
+                type="submit"
+                onPointerDown={event => event.preventDefault()}
+                disabled={!canSend}
+                aria-label="Send message"
+                className="ios-send-btn grid h-12 w-12 shrink-0 place-items-center rounded-full shadow-md transition-[filter,opacity,box-shadow,transform] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span className="relative grid h-[18px] w-[18px] place-items-center">
+                  <ArrowUp
+                    aria-hidden="true"
+                    className={`absolute h-[18px] w-[18px] transition-[opacity,transform] duration-200 ease-out ${
+                      canSend ? 'scale-50 -rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
+                    }`}
+                  />
+                  <SendHorizontal
+                    aria-hidden="true"
+                    className={`absolute h-[18px] w-[18px] transition-[opacity,transform] duration-200 ease-out ${
+                      canSend ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-12 opacity-0'
+                    }`}
+                  />
+                </span>
+              </button>
+            );
+          })()}
         </div>
 
         {((youtubePlayer && youtubePlayerMinimized) || minimizedContacts.length > 0) && (
