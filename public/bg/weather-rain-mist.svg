@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" fill="none">
+  <defs>
+    <radialGradient id="rainHazeA" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.18" />
+      <stop offset="65%" stop-color="#7DD3FC" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="microDrizzle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0" />
+      <stop offset="70%" stop-color="#BAE6FD" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.38" />
+    </linearGradient>
+  </defs>
+  <ellipse cx="82" cy="54" rx="95" ry="42" fill="url(#rainHazeA)" />
+  <ellipse cx="238" cy="118" rx="105" ry="46" fill="url(#rainHazeA)" />
+  <rect x="24" y="22" width="0.7" height="16" fill="url(#microDrizzle)" />
+  <rect x="96" y="74" width="0.7" height="18" fill="url(#microDrizzle)" />
+  <rect x="164" y="34" width="0.7" height="15" fill="url(#microDrizzle)" />
+  <rect x="244" y="88" width="0.7" height="18" fill="url(#microDrizzle)" />
+  <rect x="292" y="42" width="0.7" height="16" fill="url(#microDrizzle)" />
+</svg>

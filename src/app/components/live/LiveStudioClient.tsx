@@ -646,9 +646,9 @@ export default function LiveStudioClient({
     };
 
     return (
-      <main className="min-h-[100dvh] bg-[var(--background)] px-3.5 py-5 text-[var(--text-primary)] sm:px-6 sm:py-8">
+      <main className="gz-ambient-light min-h-[100dvh] bg-[var(--background)] px-4 py-6 text-[var(--text-primary)] sm:px-8 sm:py-8">
         <div className="mx-auto max-w-4xl">
-          <header className="mb-5 flex items-center justify-between gap-2">
+          <header className="mb-6 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Link
                 href="/"
@@ -659,7 +659,7 @@ export default function LiveStudioClient({
               </Link>
               <Link
                 href="/chat"
-                className="gz-accent-pill inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-medium"
+                className="gz-accent-pill inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium"
               >
                 <MessageCircle className="h-3.5 w-3.5" /> Chat
               </Link>
@@ -667,24 +667,24 @@ export default function LiveStudioClient({
             <ThemeToggleButton compact />
           </header>
 
-          <div className="mb-5 max-w-xl">
-            <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
+          <div className="mb-6 max-w-xl">
+            <h1 className="gz-type-h1 text-[var(--text-primary)]">
               Live Spaces
             </h1>
-            <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
+            <p className="gz-type-caption mt-2">
               Create a room, share the link, or invite online friends.
             </p>
           </div>
 
           <div className="space-y-6">
             <section aria-label="Multiplayer games">
-              <div className="mb-2.5 flex items-center justify-between px-0.5">
+              <div className="mb-3 flex items-center justify-between px-0.5">
                 <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
                   Multiplayer Games
                 </h2>
                 <span className="text-[11px] text-[var(--text-muted)]">Real-time · Zero trace</span>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {GAME_MODES.map(key => {
                   const info = MODE_META[key];
                   const Icon = info.icon;

@@ -58,12 +58,32 @@
   --danger: #F17878;
   --focus-ring: rgba(104, 144, 216, 0.42);
 
-  /* Geometry & Rhythm */
+  /* Geometry & 8-Point Grid Rhythm */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
-  --spacing-unit: 4px;
+  --spacing-unit: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Harmonious Type Scale */
+  --type-micro: 0.6875rem;
+  --type-xs: 0.75rem;
+  --type-sm: 0.875rem;
+  --type-base: 1rem;
+  --type-lg: 1.125rem;
+  --type-xl: 1.25rem;
+  --type-2xl: 1.5rem;
+  --type-3xl: 2rem;
+  --type-display: clamp(2.5rem, 6vw, 4.75rem);
 
   /* Semantic Aliases for Legacy / --gz-* Components */
   --gz-surface: var(--surface-primary);
@@ -373,6 +393,50 @@ textarea:focus-visible {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 3px var(--focus-ring);
   outline: none !important;
+}
+
+.gz-ambient-light {
+  position: relative;
+  isolation: isolate;
+}
+.gz-ambient-light::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(56rem 34rem at 14% 6%, var(--accent-soft), transparent 68%),
+    radial-gradient(48rem 30rem at 88% 12%, var(--accent-glow), transparent 72%);
+}
+
+/* Type Scale Utilities */
+.gz-type-display {
+  font-size: var(--type-display);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  font-weight: 650;
+}
+.gz-type-h1 {
+  font-size: var(--type-2xl);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.gz-type-h2 {
+  font-size: var(--type-xl);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.gz-type-body {
+  font-size: var(--type-sm);
+  line-height: 1.6;
+}
+.gz-type-caption {
+  font-size: var(--type-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .theme-toggle-icon { animation: theme-icon-in 200ms cubic-bezier(.2,.8,.2,1) both; }

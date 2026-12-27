@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -23,8 +24,9 @@ import UserAvatar from '@/app/components/UserAvatar';
 import { BADGE_LABELS, hasAdminAccess, type MemberBadge } from '@/lib/badges';
 import type { SidebarWeatherPreset } from '@/lib/siteTheme';
 import { RoomListSkeleton, SidebarListSkeleton } from './ChatSkeletons';
-import SidebarWeatherBackdrop from './SidebarWeatherBackdrop';
 import { lastSeenLabel, RoomGlyph, type ChatMessage, type ChatRoomInfo, type Contact } from './types';
+
+const SidebarWeatherBackdrop = dynamic(() => import('./SidebarWeatherBackdrop'), { ssr: false });
 
 interface ChatSidebarProps {
   sidebarOpen: boolean;
@@ -237,6 +239,11 @@ export default function ChatSidebar({
           sidebarOpen ? 'translate-x-0 shadow-[18px_0_48px_rgba(0,0,0,0.22)]' : '-translate-x-full shadow-none'
         }`}
       >
+        {sidebarWeather !== 'none' && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-r-[16px]">
+            <SidebarWeatherBackdrop preset={sidebarWeather} />
+          </div>
+        )}
         {sidebarOpen && (
           <button
             type="button"
@@ -250,8 +257,7 @@ export default function ChatSidebar({
         )}
 
         {/* Top User Profile Header + Centered Actions + Proper Red Inward Logout Semicircle */}
-        <header className="relative flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-tr-[16px] py-3 pl-3 pr-12">
-          <SidebarWeatherBackdrop preset={sidebarWeather} />
+        <header className="relative z-[1] flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-tr-[16px] py-3 pl-3 pr-12">
           <button
             type="button"
             onClick={() => onOpenProfile(user.id)}
@@ -326,7 +332,7 @@ export default function ChatSidebar({
         </header>
 
         {/* Separated, Lifted Frosted Lower Sidebar Card */}
-        <div className="sidebar-lifted-card mx-1.5 mb-[max(0.45rem,env(safe-area-inset-bottom))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
+        <div className="sidebar-lifted-card relative z-[1] mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px]">
         {/* Segmented Slider Tabs */}
         <nav
           aria-label="Chat sections"

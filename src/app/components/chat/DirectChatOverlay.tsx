@@ -1,14 +1,18 @@
 'use client';
 
 import type { ReactNode, RefObject } from 'react';
+import dynamic from 'next/dynamic';
 import { Ban, Menu, MessageCircle, Minimize2 } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import UserAvatar from '@/app/components/UserAvatar';
 import type { ReplyQuote } from '@/lib/reply';
+import type { SidebarWeatherPreset } from '@/lib/siteTheme';
 import { MessageThreadSkeleton } from './ChatSkeletons';
 import MessageThread, { TypingIndicator } from './MessageThread';
 import { lastSeenLabel, type ChatMessage, type Contact, type LiveMedia, type SharedYouTube } from './types';
+
+const SidebarWeatherBackdrop = dynamic(() => import('./SidebarWeatherBackdrop'), { ssr: false });
 
 interface DirectChatOverlayProps {
   selectedContact: Contact;
@@ -30,6 +34,7 @@ interface DirectChatOverlayProps {
   onMinimize: () => void;
   onOpenSidebar?: () => void;
   chatBackground?: { url: string; isCustom: boolean };
+  weatherPreset?: SidebarWeatherPreset;
   onOpenProfile: (userId: string) => void;
   onSelectMessage: (updater: (current: string | null) => string | null) => void;
   onReplyToMessage: (reply: ReplyQuote) => void;
@@ -67,6 +72,7 @@ export default function DirectChatOverlay({
   onMinimize,
   onOpenSidebar,
   chatBackground,
+  weatherPreset = 'none',
   onOpenProfile,
   onSelectMessage,
   onReplyToMessage,
@@ -100,6 +106,9 @@ export default function DirectChatOverlay({
           }`}
           style={{ backgroundImage: `url("${chatBackground.url}")` }}
         />
+      )}
+      {weatherPreset !== 'none' && (
+        <SidebarWeatherBackdrop preset={weatherPreset} variant="wallpaper" />
       )}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-3 pb-1.5 pt-2.5 sm:px-5 sm:pt-3">
         <div className="ios-glass-pill pointer-events-auto flex min-h-[46px] min-w-0 max-w-[calc(100%-5.75rem)] items-center gap-2 rounded-full py-1.5 pl-2 pr-4 sm:pl-2.5 sm:pr-4.5">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { getAdmin } from '@/lib/admin';
+import { deleteUsersAndChats } from '@/lib/deleteUserData';
 import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 
@@ -56,5 +57,34 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Chatroom admin users error:', error);
     return NextResponse.json({ error: 'Unable to load users.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const admin = await getAdmin(request);
+    if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
+    const body = (await request.json().catch(() => ({}))) as { ids?: unknown };
+    const rawIds = Array.isArray(body.ids) ? body.ids : [];
+    const adminId = admin._id.toString();
+    const validIds = Array.from(
+      new Set(
+        rawIds
+          .filter((id): id is string => typeof id === 'string' && mongoose.isValidObjectId(id) && id !== adminId)
+          .slice(0, 250)
+      )
+    );
+
+    if (!validIds.length) {
+      return NextResponse.json({ error: 'No valid accounts selected.' }, { status: 400 });
+    }
+
+    await connectDB();
+    await deleteUsersAndChats(validIds);
+    return NextResponse.json({ success: true, deletedCount: validIds.length });
+  } catch (error) {
+    console.error('Chatroom admin bulk delete users error:', error);
+    return NextResponse.json({ error: 'Unable to delete selected accounts.' }, { status: 500 });
   }
 }

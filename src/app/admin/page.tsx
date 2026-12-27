@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Bell,
   Bot,
+  ChevronLeft,
   Clock,
   Dices,
   ExternalLink,
@@ -16,14 +17,15 @@ import {
   HardDrive,
   Layers,
   LoaderCircle,
+  Menu,
   MessageSquareLock,
   MessageSquareText,
   Palette,
+  Pencil,
   Radio,
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
   Trash2,
   Trophy,
   UserRound,
@@ -155,6 +157,98 @@ function isValidIpAddress(value: string) {
   return sides.length === 2 ? groups.length < 8 : groups.length === 8;
 }
 
+interface PieSlice {
+  label: string;
+  value: number;
+  color: string;
+}
+
+function DonutPieChart({
+  title,
+  subtitle,
+  slices,
+  centerValue,
+  centerLabel,
+}: {
+  title: string;
+  subtitle: string;
+  slices: PieSlice[];
+  centerValue: string | number;
+  centerLabel: string;
+}) {
+  const total = Math.max(1, slices.reduce((sum, slice) => sum + Math.max(0, slice.value), 0));
+  const radius = 36;
+  const circumference = 2 * Math.PI * radius;
+  const arcs = slices.reduce<Array<{ label: string; color: string; dash: number; offset: number }>>(
+    (acc, slice) => {
+      const val = Math.max(0, slice.value);
+      if (val <= 0) return acc;
+      const prevDash = acc.reduce((sum, item) => sum + item.dash, 0);
+      const dash = (val / total) * circumference;
+      acc.push({ label: slice.label, color: slice.color, dash, offset: -prevDash });
+      return acc;
+    },
+    []
+  );
+
+  return (
+    <article className="flex min-w-0 flex-col justify-between rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 shadow-[var(--glass-highlight)]">
+      <div>
+        <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
+        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{subtitle}</p>
+      </div>
+      <div className="mt-4 flex items-center gap-4">
+        <div className="relative h-24 w-24 shrink-0">
+          <svg viewBox="0 0 96 96" className="h-full w-full -rotate-90" role="img" aria-label={title}>
+            <circle
+              cx="48"
+              cy="48"
+              r={radius}
+              fill="none"
+              stroke="var(--surface-secondary)"
+              strokeWidth="11"
+            />
+            {arcs.map(arc => (
+              <circle
+                key={arc.label}
+                cx="48"
+                cy="48"
+                r={radius}
+                fill="none"
+                stroke={arc.color}
+                strokeWidth="11"
+                strokeDasharray={`${arc.dash} ${circumference}`}
+                strokeDashoffset={arc.offset}
+                strokeLinecap="butt"
+              />
+            ))}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="text-sm font-semibold tabular-nums text-[var(--text-primary)]">{centerValue}</span>
+            <span className="text-[9px] uppercase tracking-wider text-[var(--text-muted)]">{centerLabel}</span>
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 space-y-2">
+          {slices.map(slice => {
+            const pct = Math.round((Math.max(0, slice.value) / total) * 100);
+            return (
+              <div key={slice.label} className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: slice.color }} />
+                  <span className="truncate">{slice.label}</span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums text-[var(--text-primary)]">
+                  {slice.value} <span className="text-[10px] text-[var(--text-muted)]">({pct}%)</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function ActivityChart({ activity }: { activity: ActivityDay[] }) {
   const width = 760;
   const height = 185;
@@ -266,6 +360,7 @@ export default function AdminPage() {
   const [adminId, setAdminId] = useState('');
   const [adminCanEditIp, setAdminCanEditIp] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [hasOpenedLiveBots, setHasOpenedLiveBots] = useState(false);
   const [liveBotsRevision, setLiveBotsRevision] = useState(0);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -289,6 +384,10 @@ export default function AdminPage() {
   const [gamesNotice, setGamesNotice] = useState('');
 
   const [search, setSearch] = useState('');
+  const [inactivityDays, setInactivityDays] = useState<'all' | '7' | '30' | '60' | '90'>('all');
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [bulkDeletingUsers, setBulkDeletingUsers] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -318,8 +417,30 @@ export default function AdminPage() {
 
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return users.filter(user => user.username.toLowerCase().includes(query));
-  }, [search, users]);
+    const minDays = inactivityDays === 'all' ? 0 : Number(inactivityDays);
+    const cutoffMs = minDays > 0 ? Date.now() - minDays * 24 * 60 * 60 * 1000 : 0;
+    return users.filter(user => {
+      if (query && !user.username.toLowerCase().includes(query)) return false;
+      if (cutoffMs > 0) {
+        const lastMs = new Date(user.lastActive || user.createdAt).getTime();
+        if (!Number.isFinite(lastMs) || lastMs > cutoffMs) return false;
+      }
+      return true;
+    });
+  }, [inactivityDays, search, users]);
+
+  const selectableFilteredIds = useMemo(
+    () => filteredUsers.filter(user => user.id !== adminId).map(user => user.id),
+    [adminId, filteredUsers]
+  );
+  const selectedVisibleCount = useMemo(
+    () => selectableFilteredIds.filter(id => selectedUserIds.includes(id)).length,
+    [selectableFilteredIds, selectedUserIds]
+  );
+  const editingUser = useMemo(
+    () => users.find(user => user.id === editingUserId) || null,
+    [editingUserId, users]
+  );
 
   const filteredGames = useMemo(() => {
     const query = gameSearch.trim().toLowerCase();
@@ -596,6 +717,42 @@ export default function AdminPage() {
     }
   };
 
+  const deleteSelectedUsers = async () => {
+    const targetIds = selectedUserIds.filter(id => id !== adminId);
+    if (!targetIds.length || bulkDeletingUsers) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${targetIds.length} selected account${targetIds.length === 1 ? '' : 's'} and all their messages, media, and conversation data?`
+      )
+    ) {
+      return;
+    }
+    setBulkDeletingUsers(true);
+    setError('');
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ids: targetIds }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || 'Unable to delete selected accounts.');
+      const deletedSet = new Set(targetIds);
+      setUsers(current => current.filter(user => !deletedSet.has(user.id)));
+      setSelectedUserIds([]);
+      if (editingUserId && deletedSet.has(editingUserId)) setEditingUserId(null);
+      setLiveBotsRevision(current => current + 1);
+      await loadAdminData(token || '');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Network error.');
+    } finally {
+      setBulkDeletingUsers(false);
+    }
+  };
+
   const clearInactiveGuests = async () => {
     if (!token || !inactiveGuestCount || clearingGuests) return;
     if (!window.confirm(`Permanently delete ${inactiveGuestCount} inactive guest account${inactiveGuestCount === 1 ? '' : 's'} and all associated chat data?`)) return;
@@ -768,7 +925,7 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <main className="min-h-[100dvh] bg-[var(--background)] px-3.5 py-5 text-[var(--text-primary)] sm:px-7 sm:py-7">
+      <main className="gz-ambient-light min-h-[100dvh] bg-[var(--background)] px-4 py-6 text-[var(--text-primary)] sm:px-8 sm:py-8">
         <div className="mx-auto max-w-6xl space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -796,13 +953,137 @@ export default function AdminPage() {
 
   const summary = gamesSummary ?? stats?.gamesSummary;
   const storagePct = storage ? Math.min(100, Math.round((storage.usedBytes / Math.max(1, storage.limitBytes)) * 1000) / 10) : 0;
+  const ownerUser = users.find(user => user.id === adminId);
+  const guestUsersCount = users.filter(person => person.isGuest).length;
+  const onlineUsersCount = stats?.activeUsers ?? 0;
+  const offlineMembersCount = Math.max(0, (stats?.users ?? users.length) - onlineUsersCount - guestUsersCount);
+  const navItems = [
+    { id: 'overview' as const, label: 'Overview', icon: Activity },
+    { id: 'accounts' as const, label: 'Users & Badges', badge: users.length, icon: UsersRound },
+    { id: 'games' as const, label: 'Games Tracker', badge: summary?.total ?? games.length, icon: Gamepad2 },
+    { id: 'livebots' as const, label: 'Live Bots', icon: Bot },
+    { id: 'guests' as const, label: 'Inactive Guests', badge: inactiveGuestCount, icon: UserRound },
+    { id: 'moderation' as const, label: 'Cleanup & Storage', icon: HardDrive },
+    { id: 'themes' as const, label: 'Themes & Weather', icon: Palette },
+  ];
+  const activeNavLabel = navItems.find(item => item.id === activeTab)?.label || 'Overview';
+
+  const selectAdminTab = (tabId: AdminTab) => {
+    if (tabId === 'livebots') setHasOpenedLiveBots(true);
+    setActiveTab(tabId);
+    setSidebarOpen(false);
+  };
+
+  const APP_SLICE_COLORS = ['var(--accent)', 'var(--success)', 'var(--warning)', '#8B5CF6', '#EC4899', '#06B6D4'];
+  const storageAppSlices: PieSlice[] =
+    storage?.apps && storage.apps.length > 0
+      ? [
+          ...storage.apps.map((app, index) => ({
+            label: app.label,
+            value: Math.round(app.usedBytes / (1024 * 1024)),
+            color: APP_SLICE_COLORS[index % APP_SLICE_COLORS.length],
+          })),
+          {
+            label: 'Free (MB)',
+            value: Math.max(
+              0,
+              Math.round(((storage?.limitBytes ?? 0) - (storage?.usedBytes ?? 0)) / (1024 * 1024))
+            ),
+            color: 'var(--surface-elevated)',
+          },
+        ]
+      : [
+          { label: 'Used (MB)', value: Math.round((storage?.usedBytes ?? 0) / (1024 * 1024)), color: 'var(--accent)' },
+          {
+            label: 'Free (MB)',
+            value: Math.max(
+              0,
+              Math.round(((storage?.limitBytes ?? 0) - (storage?.usedBytes ?? 0)) / (1024 * 1024))
+            ),
+            color: 'var(--surface-elevated)',
+          },
+        ];
 
   return (
-    <main className="min-h-[100dvh] bg-[var(--background)] px-3.5 py-5 text-[var(--text-primary)] sm:px-7 sm:py-7">
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--glass-border)] pb-4">
-          <div className="flex items-center gap-3">
+    <main className="gz-ambient-light flex min-h-[100dvh] bg-[var(--background)] text-[var(--text-primary)]">
+      {sidebarOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+          className="profile-overlay fixed inset-0 z-40 md:hidden"
+        />
+      )}
+
+      {/* Persistent Desktop Sidebar / Mobile Slide-Over Drawer */}
+      <aside
+        aria-label="Admin navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[252px] shrink-0 flex-col border-r border-[var(--glass-border)] bg-[var(--surface-primary)] transition-transform duration-200 md:static md:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0 shadow-[0_16px_44px_rgba(0,0,0,0.42)]' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--glass-border)] px-4 py-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <UserAvatar
+              username={ownerUser?.username || 'Owner'}
+              src={ownerUser?.profileImage}
+              gender={ownerUser?.gender}
+              size="sm"
+              shape="squircle"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                {ownerUser?.username || 'Owner Console'}
+              </p>
+              <p className="truncate text-[11px] text-[var(--accent-text)]">Owner Console</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:hidden"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {navItems.map(item => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => selectAdminTab(item.id)}
+                className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {typeof item.badge === 'number' && (
+                  <span
+                    className={`shrink-0 rounded-[6px] px-1.5 py-0.5 text-[10px] tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[var(--surface-secondary)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-2 border-t border-[var(--glass-border)] p-3">
+          <div className="flex items-center justify-between gap-2">
             <Link
               href={chatReturnHref}
               onClick={() => {
@@ -812,133 +1093,112 @@ export default function AdminPage() {
                   // Ignore storage restrictions.
                 }
               }}
-              aria-label="Back to chat"
-              title="Back to chat"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)]"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to Chat</span>
             </Link>
-            <div>
-              <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] sm:text-[19px]">
-                Owner Console
-              </h1>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Members, games, storage and access
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
             <ThemeToggleButton compact />
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          {/* Compact Top Bar */}
+          <header className="mb-6 flex items-center justify-between gap-3 border-b border-[var(--glass-border)] pb-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open admin menu"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-primary)] md:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
+                  {activeNavLabel}
+                </h1>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">
+                  Members, games, storage and access
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleRefresh()}
+                disabled={refreshing}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--surface-secondary)] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{refreshing ? 'Syncing…' : 'Refresh'}</span>
+              </button>
+            </div>
+          </header>
+
+          {error && (
+            <p role="alert" className="mb-4 rounded-[10px] border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-3.5 py-2.5 text-xs text-[var(--danger)]">
+              {error}
+            </p>
+          )}
+
+          {/* Unified KPI Tracker Strip */}
+          <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 shadow-[var(--glass-highlight)] sm:p-4">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                <span>Members</span>
+                <UsersRound className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              </div>
+              <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.users ?? '—'}</p>
+              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                <span className="font-semibold text-[var(--success)]">{stats?.activeUsers ?? 0} online</span> · +{stats?.newUsersToday ?? 0} today
+              </p>
+            </article>
+
+            <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 shadow-[var(--glass-highlight)] sm:p-4">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                <span>Messages today</span>
+                <MessageSquareText className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              </div>
+              <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.messagesToday ?? '—'}</p>
+              <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
+                {stats?.wallMessages ?? 0} wall · {stats?.directMessages ?? 0} DMs
+              </p>
+            </article>
+
             <button
               type="button"
-              onClick={() => void handleRefresh()}
-              disabled={refreshing}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--surface-secondary)] disabled:opacity-50"
+              onClick={() => selectAdminTab('games')}
+              aria-label={`Open games tracker, ${summary?.total ?? 0} games`}
+              className="w-full rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 text-left shadow-[var(--glass-highlight)] transition-colors hover:border-[var(--accent-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:p-4"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>{refreshing ? 'Syncing…' : 'Refresh'}</span>
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                <span>Games</span>
+                <Gamepad2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              </div>
+              <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{summary?.total ?? 0}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                <span className="rounded-[5px] bg-[var(--success)]/12 px-1.5 py-0.5 text-[var(--success)]">{summary?.running ?? 0} live</span>
+                <span className="rounded-[5px] bg-[var(--warning)]/12 px-1.5 py-0.5 text-[var(--warning)]">{summary?.stale ?? 0} stale</span>
+                <span className="rounded-[5px] bg-[var(--surface-secondary)] px-1.5 py-0.5 text-[var(--text-secondary)]">{summary?.done ?? 0} done</span>
+              </div>
             </button>
-            <span className="hidden h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 text-xs font-medium text-[var(--text-secondary)] sm:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-              <span>{users.find(user => user.id === adminId)?.username || 'Owner'}</span>
-            </span>
-          </div>
-        </header>
 
-        {error && (
-          <p role="alert" className="mb-4 rounded-[10px] border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-3.5 py-2.5 text-xs text-[var(--danger)]">
-            {error}
-          </p>
-        )}
-
-        {/* Unified KPI Tracker Strip */}
-        <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-              <span>Members</span>
-              <UsersRound className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.users ?? '—'}</p>
-            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--success)]">{stats?.activeUsers ?? 0} online</span> · +{stats?.newUsersToday ?? 0} today
-            </p>
-          </article>
-
-          <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-              <span>Messages today</span>
-              <MessageSquareText className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.messagesToday ?? '—'}</p>
-            <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
-              {stats?.wallMessages ?? 0} wall · {stats?.directMessages ?? 0} DMs
-            </p>
-          </article>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('games')}
-            aria-label={`Open games tracker, ${summary?.total ?? 0} games`}
-            className="w-full rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 text-left transition-colors hover:border-[var(--accent-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:p-4"
-          >
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-              <span>Games</span>
-              <Gamepad2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{summary?.total ?? 0}</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-              <span className="rounded-[5px] bg-[var(--success)]/12 px-1.5 py-0.5 text-[var(--success)]">{summary?.running ?? 0} live</span>
-              <span className="rounded-[5px] bg-[var(--warning)]/12 px-1.5 py-0.5 text-[var(--warning)]">{summary?.stale ?? 0} stale</span>
-              <span className="rounded-[5px] bg-[var(--surface-secondary)] px-1.5 py-0.5 text-[var(--text-secondary)]">{summary?.done ?? 0} done</span>
-            </div>
-          </button>
-
-          <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 sm:p-4">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-              <span>Rooms &amp; storage</span>
-              <HardDrive className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.totalRooms ?? '—'}</p>
-            <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
-              <span className="font-medium text-[var(--warning)]">{stats?.staleChatRooms ?? 0} stale</span> · {storagePct}% used
-            </p>
-          </article>
-        </section>
-
-        {/* Console View Tabs */}
-        <nav aria-label="Admin sections" className="mb-5 grid grid-cols-2 gap-1.5 rounded-[11px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-1.5 sm:grid-cols-3 sm:gap-1 sm:p-1 lg:flex lg:flex-wrap">
-          {[
-            { id: 'overview' as const, label: 'Overview', icon: Activity },
-            { id: 'games' as const, label: `Games (${summary?.total ?? games.length})`, icon: Gamepad2 },
-            { id: 'livebots' as const, label: 'Live Bots', icon: Bot },
-            { id: 'guests' as const, label: `Guests (${inactiveGuestCount})`, icon: UserRound },
-            { id: 'moderation' as const, label: 'Cleanup & Storage', icon: ShieldCheck },
-            { id: 'themes' as const, label: 'Themes', icon: Palette },
-            { id: 'accounts' as const, label: `Accounts (${users.length})`, icon: UserRound },
-          ].map(tab => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  if (tab.id === 'livebots') setHasOpenedLiveBots(true);
-                  setActiveTab(tab.id);
-                }}
-                className={`inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-2.5 py-2 text-[11px] font-semibold transition-colors sm:min-h-9 sm:px-3 sm:text-xs lg:flex-1 ${
-                  active
-                    ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <tab.icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+            <article className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3.5 shadow-[var(--glass-highlight)] sm:p-4">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                <span>Rooms &amp; storage</span>
+                <HardDrive className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              </div>
+              <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{stats?.totalRooms ?? '—'}</p>
+              <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
+                <span className="font-medium text-[var(--warning)]">{stats?.staleChatRooms ?? 0} stale</span> · {storagePct}% used
+              </p>
+            </article>
+          </section>
 
         {hasOpenedLiveBots && (
           <div className={activeTab === 'livebots' ? 'space-y-4' : 'hidden'} aria-hidden={activeTab !== 'livebots'}>
@@ -1006,6 +1266,39 @@ export default function AdminPage() {
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-4">
+            {/* Lightweight SVG Pie / Donut Charts */}
+            <section className="grid gap-4 md:grid-cols-3">
+              <DonutPieChart
+                title="Member Presence"
+                subtitle="Live online, offline & guest mix"
+                centerValue={stats?.users ?? users.length}
+                centerLabel="Total"
+                slices={[
+                  { label: 'Online', value: onlineUsersCount, color: 'var(--success)' },
+                  { label: 'Offline', value: offlineMembersCount, color: 'var(--accent)' },
+                  { label: 'Guests', value: guestUsersCount, color: 'var(--warning)' },
+                ]}
+              />
+              <DonutPieChart
+                title="Activity Mix"
+                subtitle="Wall messages, DMs & active games"
+                centerValue={(stats?.wallMessages ?? 0) + (stats?.directMessages ?? 0)}
+                centerLabel="Msgs"
+                slices={[
+                  { label: 'Wall', value: stats?.wallMessages ?? 0, color: 'var(--accent)' },
+                  { label: 'Direct', value: stats?.directMessages ?? 0, color: 'var(--success)' },
+                  { label: 'Games', value: summary?.running ?? 0, color: 'var(--warning)' },
+                ]}
+              />
+              <DonutPieChart
+                title="Storage Quota"
+                subtitle={storage?.apps?.length ? `${storage.apps.length} UploadThing apps` : 'UploadThing storage'}
+                centerValue={`${storagePct}%`}
+                centerLabel="Used"
+                slices={storageAppSlices}
+              />
+            </section>
+
             <section className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(240px,0.9fr)]">
               <article className="min-w-0 rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 sm:p-5">
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -1468,36 +1761,46 @@ export default function AdminPage() {
                       </div>
 
                       {storage.apps && storage.apps.length > 0 && (
-                        <div className="mt-4 grid gap-2.5 border-t border-[var(--glass-border)] pt-4 sm:grid-cols-2">
-                          {storage.apps.map(app => {
-                            const appPct = Math.min(100, Math.round((app.usedBytes / Math.max(1, app.limitBytes)) * 1000) / 10);
-                            return (
-                              <div key={app.appId} className="rounded-[10px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <p className="truncate text-xs font-semibold">{app.label}</p>
-                                    <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
-                                      {formatStorageSize(app.usedBytes)} · {app.filesUploaded} file{app.filesUploaded === 1 ? '' : 's'}
-                                    </p>
-                                  </div>
+                        <div className="mt-5 space-y-4 border-t border-[var(--glass-border)] pt-5">
+                          <DonutPieChart
+                            title="All Storage Apps Combined"
+                            subtitle={`${storage.apps.length} configured app${storage.apps.length === 1 ? '' : 's'} · auto-failover to lowest usage`}
+                            centerValue={`${rawPct}%`}
+                            centerLabel="Total"
+                            slices={storageAppSlices}
+                          />
+
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {storage.apps.map((app, index) => {
+                              const appPct = Math.min(100, Math.round((app.usedBytes / Math.max(1, app.limitBytes)) * 1000) / 10);
+                              const usedMb = Math.round((app.usedBytes / (1024 * 1024)) * 10) / 10;
+                              const freeMb = Math.max(0, Math.round(((app.limitBytes - app.usedBytes) / (1024 * 1024)) * 10) / 10);
+                              const appColor = APP_SLICE_COLORS[index % APP_SLICE_COLORS.length];
+                              return (
+                                <div key={app.appId} className="flex flex-col justify-between gap-3 rounded-[11px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
+                                  <DonutPieChart
+                                    title={app.label}
+                                    subtitle={`${formatStorageSize(app.usedBytes)} / ${formatStorageSize(app.limitBytes)} · ${app.filesUploaded} file${app.filesUploaded === 1 ? '' : 's'}`}
+                                    centerValue={`${appPct}%`}
+                                    centerLabel="Used"
+                                    slices={[
+                                      { label: 'Used (MB)', value: usedMb, color: appColor },
+                                      { label: 'Free (MB)', value: freeMb, color: 'var(--surface-elevated)' },
+                                    ]}
+                                  />
                                   <button
                                     type="button"
                                     disabled={purgingStorage}
                                     onClick={() => void purgeAllStorageFiles(app.appId)}
-                                    className="shrink-0 rounded-[7px] border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-2.5 py-1 text-[10px] font-medium text-[var(--danger)] hover:bg-[var(--danger)]/20 disabled:opacity-45"
+                                    className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[7px] border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-2.5 text-[11px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/20 disabled:opacity-45"
                                   >
-                                    Clean up
+                                    <Trash2 className="h-3 w-3" />
+                                    Clean up {app.label}
                                   </button>
                                 </div>
-                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--surface-primary)]">
-                                  <div
-                                    className="h-full rounded-[4px] bg-[var(--accent)]"
-                                    style={{ width: `${app.usedBytes > 0 ? Math.max(2, appPct) : 0}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                     </>
@@ -1508,212 +1811,362 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* TAB 4: ACCOUNTS */}
+        {/* TAB 4: ACCOUNTS (Compact Single-Row List + Inactivity Filters + Multi-Select) */}
         {activeTab === 'accounts' && (
           <section className="overflow-hidden rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)]">
-            <div className="flex flex-col gap-3 border-b border-[var(--glass-border)] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div>
-                <h2 className="text-sm font-semibold">Accounts</h2>
-                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Manage badges, owner access, and remove accounts with history.</p>
+            <div className="space-y-3 border-b border-[var(--glass-border)] p-4 sm:px-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold">Accounts ({filteredUsers.length})</h2>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    Filter inactive accounts, edit badges/roles, or bulk delete.
+                  </p>
+                </div>
+                <label className="relative block w-full sm:max-w-[260px]">
+                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    value={search}
+                    onChange={event => setSearch(event.target.value)}
+                    placeholder="Search accounts"
+                    className="h-9 w-full rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] pl-9 pr-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
+                  />
+                </label>
               </div>
-              <label className="relative block w-full sm:max-w-[270px]">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  value={search}
-                  onChange={event => setSearch(event.target.value)}
-                  placeholder="Search accounts"
-                  className="h-9 w-full rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] pl-9 pr-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)]"
-                />
-              </label>
-            </div>
-            <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
-              {filteredUsers.length === 0 ? (
-                <p className="col-span-full px-5 py-10 text-center text-sm text-[var(--text-secondary)]">No accounts found.</p>
-              ) : (
-                filteredUsers.map(person => (
-                  <article
-                    key={person.id}
-                    className="flex min-w-0 flex-col justify-between gap-4 rounded-[10px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-4"
+
+              {/* Classic Inactivity Filter Dropdown + Bulk Select Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <span className="font-medium">Filter:</span>
+                  <select
+                    aria-label="Filter accounts by inactivity"
+                    value={inactivityDays}
+                    onChange={event => {
+                      setInactivityDays(event.target.value as 'all' | '7' | '30' | '60' | '90');
+                      setSelectedUserIds([]);
+                    }}
+                    className="h-8 rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-border)]"
                   >
-                    {/* Header: Avatar + Name/Dates + Role Tag */}
-                    <div className="flex min-w-0 items-start justify-between gap-2.5">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <UserAvatar username={person.username} src={person.profileImage} gender={person.gender} size="sm" />
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <MemberBadges badges={person.badges} role={person.role} />
-                            <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{person.username}</p>
+                    <option value="all">All accounts</option>
+                    <option value="7">Inactive &gt; 7 days</option>
+                    <option value="30">Inactive &gt; 30 days</option>
+                    <option value="60">Inactive &gt; 60 days</option>
+                    <option value="90">Inactive &gt; 90 days</option>
+                  </select>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={selectableFilteredIds.length > 0 && selectedVisibleCount === selectableFilteredIds.length}
+                      onChange={event => {
+                        if (event.target.checked) {
+                          setSelectedUserIds(selectableFilteredIds);
+                        } else {
+                          setSelectedUserIds([]);
+                        }
+                      }}
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                    />
+                    <span>Select all ({selectableFilteredIds.length})</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={selectedUserIds.length === 0 || bulkDeletingUsers}
+                    onClick={() => void deleteSelectedUsers()}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-[var(--danger)]/35 bg-[var(--danger)]/12 px-2.5 text-[11px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {bulkDeletingUsers ? (
+                      <LoaderCircle className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3 w-3" />
+                    )}
+                    <span>Delete ({selectedUserIds.length})</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Single-Row User List */}
+            <div className="divide-y divide-[var(--glass-border)]">
+              {filteredUsers.length === 0 ? (
+                <p className="px-5 py-10 text-center text-sm text-[var(--text-secondary)]">No accounts match this filter.</p>
+              ) : (
+                filteredUsers.map(person => {
+                  const isSelf = person.id === adminId;
+                  const checked = selectedUserIds.includes(person.id);
+                  return (
+                    <div
+                      key={person.id}
+                      className="flex min-w-0 items-center justify-between gap-2.5 px-3 py-2.5 transition-colors hover:bg-[var(--surface-secondary)]/55 sm:px-5"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          disabled={isSelf || bulkDeletingUsers}
+                          checked={checked}
+                          aria-label={`Select ${person.username}`}
+                          onChange={event => {
+                            if (event.target.checked) {
+                              setSelectedUserIds(curr => (curr.includes(person.id) ? curr : [...curr, person.id]));
+                            } else {
+                              setSelectedUserIds(curr => curr.filter(id => id !== person.id));
+                            }
+                          }}
+                          className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)] disabled:opacity-35"
+                        />
+                        <UserAvatar
+                          username={person.username}
+                          src={person.profileImage}
+                          gender={person.gender}
+                          size="sm"
+                          shape="squircle"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <MemberBadges badges={person.badges} role={person.role} size="xs" />
+                            <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{person.username}</p>
                             {person.isGuest && (
-                              <span className="rounded-[5px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">Guest</span>
+                              <span className="shrink-0 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1 py-0.5 text-[9px] font-semibold text-[var(--accent-text)]">
+                                Guest
+                              </span>
                             )}
+                            <span
+                              className={`hidden shrink-0 rounded-[4px] border px-1.5 py-0.5 text-[9px] font-semibold sm:inline-block ${
+                                person.role === 'admin'
+                                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                  : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {person.role === 'admin' ? 'Owner' : hasAdminAccess(person) ? 'Staff' : 'Member'}
+                            </span>
                           </div>
-                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                            Joined {new Date(person.createdAt).toLocaleDateString()} · Active {timeAgo(person.lastActive)}
+                          <p className="truncate text-[10px] text-[var(--text-muted)]">
+                            Active {timeAgo(person.lastActive || person.createdAt)} · Joined {new Date(person.createdAt).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${
-                          person.role === 'admin'
-                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                            : 'border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        {person.role === 'admin' ? 'Owner' : hasAdminAccess(person) ? 'Staff' : 'Member'}
-                      </span>
-                    </div>
 
-                    {/* Badge Assignment Row */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-medium text-[var(--text-secondary)]">Badge</span>
-                        {person.badges.length > 0 ? (
-                          person.badges.slice(0, 1).map(badge => (
-                            <button
-                              key={badge}
-                              type="button"
-                              disabled={busyId === person.id}
-                              onClick={() => void saveBadges(person, [])}
-                              title={`Remove ${BADGE_LABELS[badge as MemberBadge] || badge}`}
-                              className="inline-flex items-center gap-1 rounded-[6px] transition-opacity hover:opacity-75 disabled:opacity-40"
-                            >
-                              <MemberBadges badges={[badge]} variant="pill" />
-                              <X className="h-3 w-3 text-[var(--text-muted)]" />
-                            </button>
-                          ))
-                        ) : (
-                          <span className="text-[11px] text-[var(--text-muted)]">None</span>
-                        )}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingUserId(person.id)}
+                          aria-label={`Edit ${person.username}`}
+                          title={`Edit ${person.username}`}
+                          className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span className="hidden sm:inline">Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === person.id || isSelf}
+                          onClick={() => void deleteUser(person)}
+                          aria-label={`Delete ${person.username}`}
+                          title={`Delete ${person.username}`}
+                          className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-2.5 text-[11px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/18 disabled:opacity-40"
+                        >
+                          {busyId === person.id ? (
+                            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">Delete</span>
+                        </button>
                       </div>
-                      <select
-                        aria-label={`Grant a badge to ${person.username}`}
-                        value=""
-                        disabled={busyId === person.id}
-                        onChange={event => grantBadge(person, event.target.value)}
-                        className="h-8 rounded-[6px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-border)] disabled:opacity-40"
-                      >
-                        <option value="">{person.badges.length ? 'Change badge' : 'Grant badge'}</option>
-                        {MEMBER_BADGES.filter(badge => person.badges[0] !== badge).map(badge => (
-                          <option key={badge} value={badge}>
-                            {BADGE_LABELS[badge]}
-                          </option>
-                        ))}
-                      </select>
                     </div>
-
-                    {adminCanEditIp && (() => {
-                      const editing = Boolean(ipOverrideEditing[person.id]);
-                      const usingLiveIp = !person.adminIpOverrideEnabled && !editing;
-                      const address = ipDrafts[person.id] ?? person.adminIpOverride ?? '';
-                      const showSavedAddress = Boolean(person.adminIpOverride) && !editing && !person.adminIpOverrideEnabled;
-                      return (
-                        <div className="space-y-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_8px_20px_rgba(0,0,0,0.12)]">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-[var(--text-primary)]">Profile IP</p>
-                              <span className={`mt-1 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${usingLiveIp ? 'border-[var(--success)]/25 bg-[var(--success)]/10 text-[var(--success)]' : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'}`}>
-                                <span className={`h-1.5 w-1.5 rounded-full ${usingLiveIp ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'}`} />
-                                {editing ? 'Set custom IP' : usingLiveIp ? 'Live IP' : 'Custom IP'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={usingLiveIp}
-                              aria-label={`${usingLiveIp ? 'Live IP is shown' : 'Custom IP is shown'} for ${person.username}`}
-                              disabled={busyId === person.id}
-                              onClick={() => {
-                                if (editing) {
-                                  setIpOverrideEditing(current => ({ ...current, [person.id]: false }));
-                                  setIpOverrideErrors(current => ({ ...current, [person.id]: '' }));
-                                } else if (person.adminIpOverrideEnabled) {
-                                  void updateIpDisplay(person, { adminIpOverrideEnabled: false });
-                                } else {
-                                  setIpDrafts(current => ({ ...current, [person.id]: person.adminIpOverride || '' }));
-                                  setIpOverrideEditing(current => ({ ...current, [person.id]: true }));
-                                }
-                              }}
-                              className={`relative h-7 w-12 shrink-0 rounded-full border p-0.5 transition-colors disabled:cursor-wait disabled:opacity-50 ${usingLiveIp ? 'border-[var(--success)]/45 bg-[var(--success)]/80' : 'border-[var(--accent-border)] bg-[var(--accent)]'}`}
-                            >
-                              <span className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${usingLiveIp ? 'translate-x-0' : 'translate-x-5'}`} />
-                            </button>
-                          </div>
-                          {showSavedAddress && (
-                            <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 py-2">
-                              <span className="shrink-0 text-[9px] font-medium text-[var(--text-muted)]">Saved custom IP</span>
-                              <code className="min-w-0 break-all text-right font-mono text-[10px] text-[var(--text-primary)]">{person.adminIpOverride}</code>
-                            </div>
-                          )}
-                          {(editing || person.adminIpOverrideEnabled) && (
-                            <form
-                              className="space-y-2 border-t border-[var(--glass-border)] pt-2.5"
-                              onSubmit={event => {
-                                event.preventDefault();
-                                void saveIpOverride(person);
-                              }}
-                            >
-                              <p className="text-[9px] leading-4 text-[var(--text-muted)]">
-                                {editing ? 'Live IP remains active until you save.' : 'This custom IP is shown to admins and privileged profile viewers.'}
-                              </p>
-                              <div className="flex min-w-0 gap-2">
-                                <input
-                                  aria-label={`Custom IP address for ${person.username}`}
-                                  value={address}
-                                  onChange={event => {
-                                    const value = event.currentTarget.value;
-                                    setIpDrafts(current => ({ ...current, [person.id]: value }));
-                                    setIpOverrideErrors(current => ({ ...current, [person.id]: '' }));
-                                  }}
-                                  placeholder="Enter IPv4 or IPv6"
-                                  maxLength={64}
-                                  autoComplete="off"
-                                  spellCheck={false}
-                                  className="gz-accent-ring h-9 min-w-0 flex-1 rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={busyId === person.id || !address.trim()}
-                                  className="h-9 shrink-0 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 text-[10px] font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-soft-2)] disabled:opacity-40"
-                                >
-                                  {busyId === person.id ? 'Saving…' : 'Save'}
-                                </button>
-                              </div>
-                              {ipOverrideErrors[person.id] && (
-                                <p role="alert" className="text-[10px] leading-4 text-[var(--danger)]">{ipOverrideErrors[person.id]}</p>
-                              )}
-                            </form>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-                    {/* Footer Actions */}
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === person.id || person.id === adminId}
-                        onClick={() => updateRole(person)}
-                        className="inline-flex h-8 items-center justify-center rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-3 text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-40"
-                      >
-                        {busyId === person.id ? 'Saving…' : person.role === 'admin' ? 'Remove owner' : 'Make owner'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === person.id || person.id === adminId}
-                        onClick={() => deleteUser(person)}
-                        aria-label={`Delete ${person.username}`}
-                        title="Delete account"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-2.5 text-[11px] font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger)]/18 disabled:opacity-40"
-                      >
-                        {busyId === person.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                        <span>Delete</span>
-                      </button>
-                    </div>
-                  </article>
-                ))
+                  );
+                })
               )}
             </div>
           </section>
+        )}
+
+        {/* Edit User Modal */}
+        {editingUser && (
+          <div
+            className="profile-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
+            onClick={() => setEditingUserId(null)}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Edit ${editingUser.username}`}
+              onClick={event => event.stopPropagation()}
+              className="ios-glass-panel w-full max-w-md space-y-4 rounded-[14px] p-5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--glass-border)] pb-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <UserAvatar
+                    username={editingUser.username}
+                    src={editingUser.profileImage}
+                    gender={editingUser.gender}
+                    size="sm"
+                    shape="squircle"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <MemberBadges badges={editingUser.badges} role={editingUser.role} size="xs" />
+                      <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">{editingUser.username}</h3>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Active {timeAgo(editingUser.lastActive || editingUser.createdAt)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingUserId(null)}
+                  aria-label="Close edit user dialog"
+                  className="grid h-8 w-8 place-items-center rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Badge Assignment */}
+              <div className="flex items-center justify-between gap-2 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="text-xs font-medium text-[var(--text-secondary)]">Badge</span>
+                  {editingUser.badges.length > 0 ? (
+                    editingUser.badges.slice(0, 1).map(badge => (
+                      <button
+                        key={badge}
+                        type="button"
+                        disabled={busyId === editingUser.id}
+                        onClick={() => void saveBadges(editingUser, [])}
+                        title={`Remove ${BADGE_LABELS[badge as MemberBadge] || badge}`}
+                        className="inline-flex items-center gap-1 rounded-[5px] transition-opacity hover:opacity-75 disabled:opacity-40"
+                      >
+                        <MemberBadges badges={[badge]} variant="pill" size="xs" />
+                        <X className="h-3 w-3 text-[var(--text-muted)]" />
+                      </button>
+                    ))
+                  ) : (
+                    <span className="text-xs text-[var(--text-muted)]">None</span>
+                  )}
+                </div>
+                <select
+                  aria-label={`Grant a badge to ${editingUser.username}`}
+                  value=""
+                  disabled={busyId === editingUser.id}
+                  onChange={event => grantBadge(editingUser, event.target.value)}
+                  className="h-8 rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-border)] disabled:opacity-40"
+                >
+                  <option value="">{editingUser.badges.length ? 'Change badge' : 'Grant badge'}</option>
+                  {MEMBER_BADGES.filter(badge => editingUser.badges[0] !== badge).map(badge => (
+                    <option key={badge} value={badge}>
+                      {BADGE_LABELS[badge]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Profile IP Override */}
+              {adminCanEditIp && (() => {
+                const editing = Boolean(ipOverrideEditing[editingUser.id]);
+                const usingLiveIp = !editingUser.adminIpOverrideEnabled && !editing;
+                const address = ipDrafts[editingUser.id] ?? editingUser.adminIpOverride ?? '';
+                const showSavedAddress = Boolean(editingUser.adminIpOverride) && !editing && !editingUser.adminIpOverrideEnabled;
+                return (
+                  <div className="space-y-2.5 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-[var(--text-primary)]">Profile IP</p>
+                        <p className="text-[10px] text-[var(--text-muted)]">
+                          {editing ? 'Set custom IP' : usingLiveIp ? 'Live IP active' : 'Custom IP active'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={usingLiveIp}
+                        disabled={busyId === editingUser.id}
+                        onClick={() => {
+                          if (editing) {
+                            setIpOverrideEditing(current => ({ ...current, [editingUser.id]: false }));
+                            setIpOverrideErrors(current => ({ ...current, [editingUser.id]: '' }));
+                          } else if (editingUser.adminIpOverrideEnabled) {
+                            void updateIpDisplay(editingUser, { adminIpOverrideEnabled: false });
+                          } else {
+                            setIpDrafts(current => ({ ...current, [editingUser.id]: editingUser.adminIpOverride || '' }));
+                            setIpOverrideEditing(current => ({ ...current, [editingUser.id]: true }));
+                          }
+                        }}
+                        className={`relative h-7 w-12 shrink-0 rounded-full border p-0.5 transition-colors disabled:opacity-50 ${usingLiveIp ? 'border-[var(--success)]/45 bg-[var(--success)]/80' : 'border-[var(--accent-border)] bg-[var(--accent)]'}`}
+                      >
+                        <span className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${usingLiveIp ? 'translate-x-0' : 'translate-x-5'}`} />
+                      </button>
+                    </div>
+                    {showSavedAddress && (
+                      <div className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-1.5">
+                        <span className="text-[10px] text-[var(--text-muted)]">Saved IP</span>
+                        <code className="font-mono text-[10px] text-[var(--text-primary)]">{editingUser.adminIpOverride}</code>
+                      </div>
+                    )}
+                    {(editing || editingUser.adminIpOverrideEnabled) && (
+                      <form
+                        className="space-y-2 border-t border-[var(--glass-border)] pt-2"
+                        onSubmit={event => {
+                          event.preventDefault();
+                          void saveIpOverride(editingUser);
+                        }}
+                      >
+                        <div className="flex gap-2">
+                          <input
+                            aria-label={`Custom IP address for ${editingUser.username}`}
+                            value={address}
+                            onChange={event => {
+                              const value = event.currentTarget.value;
+                              setIpDrafts(current => ({ ...current, [editingUser.id]: value }));
+                              setIpOverrideErrors(current => ({ ...current, [editingUser.id]: '' }));
+                            }}
+                            placeholder="Enter IPv4 or IPv6"
+                            maxLength={64}
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="gz-accent-ring h-9 min-w-0 flex-1 rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 text-xs text-[var(--text-primary)] outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={busyId === editingUser.id || !address.trim()}
+                            className="h-9 shrink-0 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-text)] disabled:opacity-40"
+                          >
+                            Save
+                          </button>
+                        </div>
+                        {ipOverrideErrors[editingUser.id] && (
+                          <p role="alert" className="text-[10px] text-[var(--danger)]">{ipOverrideErrors[editingUser.id]}</p>
+                        )}
+                      </form>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Role & Delete */}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={busyId === editingUser.id || editingUser.id === adminId}
+                  onClick={() => void updateRole(editingUser)}
+                  className="inline-flex h-9 items-center justify-center rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-40"
+                >
+                  {editingUser.role === 'admin' ? 'Remove owner' : 'Make owner'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === editingUser.id || editingUser.id === adminId}
+                  onClick={() => void deleteUser(editingUser)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-3.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)]/20 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete account
+                </button>
+              </div>
+            </section>
+          </div>
         )}
 
         {/* Tab 6: Site Themes & Sidebar Weather */}
@@ -1820,10 +2273,10 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 sm:p-5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Sidebar Top Profile Weather Backdrop</h2>
+            <div className="rounded-[12px] border border-[var(--glass-border)] bg-[var(--surface-primary)] p-4 shadow-[var(--glass-highlight)] sm:p-6">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Sidebar &amp; Chat Wallpaper Weather Layer</h2>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Pure GPU CSS atmospheric preset rendered behind the user&apos;s top profile card in the chat sidebar.
+                Cached GPU-accelerated SVG weather layer rendered behind the sidebar profile card and over the chat wallpaper for atmospheric depth.
               </p>
 
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -2056,6 +2509,7 @@ export default function AdminPage() {
           </section>
         </div>
       )}
+      </div>
     </main>
   );
 }

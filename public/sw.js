@@ -1,7 +1,9 @@
+// Bump CACHE_VERSION (v1.0 -> v1.1 -> v1.2...) on deploys to purge previous caches cleanly.
+const CACHE_VERSION = 'v1.0';
 const CACHE_PREFIX = 'goszip-';
-const STATIC_MEDIA_CACHE = `${CACHE_PREFIX}public-media-v5`;
-const NEXT_CHUNKS_CACHE = `${CACHE_PREFIX}next-chunks-v2`;
-const IMAGE_OPTIMIZER_CACHE = `${CACHE_PREFIX}images-v4`;
+const STATIC_MEDIA_CACHE = `${CACHE_PREFIX}public-media-${CACHE_VERSION}`;
+const NEXT_CHUNKS_CACHE = `${CACHE_PREFIX}next-chunks-${CACHE_VERSION}`;
+const IMAGE_OPTIMIZER_CACHE = `${CACHE_PREFIX}images-${CACHE_VERSION}`;
 
 const PRECACHE_PUBLIC_ASSETS = [
   '/icons/icon-192x192.png',
@@ -13,8 +15,17 @@ const PRECACHE_PUBLIC_ASSETS = [
   '/bg/weather-clouds.svg',
   '/bg/weather-storm.svg',
   '/bg/weather-snow.svg',
+  '/bg/weather-snow-light.svg',
+  '/bg/weather-snow-bokeh.svg',
+  '/bg/weather-snow-bokeh-light.svg',
   '/bg/weather-rain.svg',
+  '/bg/weather-rain-light.svg',
+  '/bg/weather-rain-mist.svg',
+  '/bg/weather-rain-mist-light.svg',
   '/bg/weather-sun.svg',
+  '/bg/weather-sun-light.svg',
+  '/bg/weather-sun-rays.svg',
+  '/bg/weather-sun-rays-light.svg',
   '/notification.mp3',
   '/audio/game-win.wav',
   '/audio/game-lose.wav',

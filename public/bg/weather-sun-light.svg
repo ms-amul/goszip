@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="220" viewBox="0 0 480 220" fill="none">
+  <defs>
+    <radialGradient id="sunCoronaL" cx="86%" cy="10%" r="60%">
+      <stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.88" />
+      <stop offset="18%" stop-color="#F59E0B" stop-opacity="0.42" />
+      <stop offset="46%" stop-color="#EA580C" stop-opacity="0.18" />
+      <stop offset="76%" stop-color="#D97706" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="sunCoreL" cx="86%" cy="10%" r="16%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+      <stop offset="45%" stop-color="#FDE68A" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bokehWarmL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.38" />
+      <stop offset="68%" stop-color="#F59E0B" stop-opacity="0.22" />
+      <stop offset="92%" stop-color="#D97706" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="dustMoteL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0.75" />
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="480" height="220" fill="url(#sunCoronaL)" />
+  <rect width="480" height="220" fill="url(#sunCoreL)" />
+  <circle cx="348" cy="54" r="14" fill="url(#bokehWarmL)" opacity="0.62" />
+  <circle cx="296" cy="86" r="22" fill="url(#bokehWarmL)" opacity="0.44" />
+  <circle cx="238" cy="120" r="10" fill="url(#bokehWarmL)" opacity="0.52" />
+  <circle cx="176" cy="156" r="28" fill="url(#bokehWarmL)" opacity="0.28" />
+  <circle cx="388" cy="44" r="2.2" fill="url(#dustMoteL)" />
+  <circle cx="322" cy="72" r="1.6" fill="url(#dustMoteL)" />
+  <circle cx="268" cy="48" r="2" fill="url(#dustMoteL)" />
+  <circle cx="215" cy="96" r="2.4" fill="url(#dustMoteL)" />
+  <circle cx="164" cy="68" r="1.5" fill="url(#dustMoteL)" />
+  <circle cx="310" cy="134" r="1.8" fill="url(#dustMoteL)" />
+  <circle cx="122" cy="128" r="2.1" fill="url(#dustMoteL)" />
+  <circle cx="425" cy="112" r="1.7" fill="url(#dustMoteL)" />
+</svg>

@@ -3929,6 +3929,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               onOpenBirthdays={() => setBirthdayOpen(true)}
               onOpenSidebar={() => setSidebarOpen(true)}
               chatBackground={resolvedChatBg}
+              weatherPreset={siteTheme.sidebarWeather}
               onOpenRoomSettings={selectedRoom ? openRoomSettings : () => {}}
               onOpenConversation={contact => void openConversation(contact)}
               onSelectMessage={setSelectedMessageId}
@@ -3991,6 +3992,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             onMinimize={minimizeActiveChat}
             onOpenSidebar={() => setSidebarOpen(true)}
             chatBackground={resolvedChatBg}
+            weatherPreset={siteTheme.sidebarWeather}
             onOpenProfile={userId => void openProfile(userId)}
             onSelectMessage={setSelectedMessageId}
             onReplyToMessage={handleReplyPick}

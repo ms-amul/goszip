@@ -113,6 +113,7 @@ export interface UploadThingAppUsage {
   appTotalBytes: number;
   filesUploaded: number;
   limitBytes: number;
+  healthy?: boolean;
 }
 
 export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> {
@@ -135,6 +136,7 @@ export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> 
           appTotalBytes: Number(usage.appTotalBytes) || 0,
           filesUploaded: Number(usage.filesUploaded) || 0,
           limitBytes: Number(usage.limitBytes) || 2 * 1024 * 1024 * 1024,
+          healthy: true,
         };
       } catch {
         return {
@@ -144,6 +146,7 @@ export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> 
           appTotalBytes: 0,
           filesUploaded: 0,
           limitBytes: 2 * 1024 * 1024 * 1024,
+          healthy: false,
         };
       }
     })
@@ -155,52 +158,62 @@ export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> 
 export async function getUploadThingUsage(): Promise<UploadThingAppUsage | null> {
   const usages = await getAllUploadThingUsages();
   if (!usages.length) return null;
+  const appSum = usages.reduce((sum, u) => sum + u.appTotalBytes, 0);
+  const combinedLimit = usages.reduce((sum, u) => sum + u.limitBytes, 0);
   return {
     appId: usages[0].appId,
     label: usages[0].label,
-    totalBytes: Math.max(...usages.map(u => u.totalBytes)),
-    appTotalBytes: usages.reduce((sum, u) => sum + u.appTotalBytes, 0),
+    totalBytes: appSum || Math.max(...usages.map(u => u.totalBytes)),
+    appTotalBytes: appSum,
     filesUploaded: usages.reduce((sum, u) => sum + u.filesUploaded, 0),
-    limitBytes: usages[0].limitBytes,
+    limitBytes: combinedLimit || usages[0].limitBytes,
+    healthy: usages.some(u => u.healthy !== false),
   };
 }
 
 let rrCursor = 0;
 
-async function pickOptimalUploadConfig(): Promise<UploadThingConfig | null> {
+async function getRankedUploadConfigs(fileSize: number): Promise<UploadThingConfig[]> {
   const configs = getUploadThingConfigs();
-  if (!configs.length) return null;
-  if (configs.length === 1) return configs[0];
+  if (configs.length <= 1) return configs;
+
+  const start = rrCursor % configs.length;
+  rrCursor += 1;
+  const rotated = [...configs.slice(start), ...configs.slice(0, start)];
 
   try {
     const usages = await getAllUploadThingUsages();
     if (usages.length === configs.length) {
-      let bestIdx = 0;
-      for (let i = 1; i < usages.length; i += 1) {
-        if (usages[i].appTotalBytes < usages[bestIdx].appTotalBytes) {
-          bestIdx = i;
+      const usageByAppId = new Map(usages.map(u => [u.appId, u]));
+      const available: UploadThingConfig[] = [];
+      const fallback: UploadThingConfig[] = [];
+
+      for (const config of rotated) {
+        const usage = usageByAppId.get(config.appId);
+        const hasRoom = usage ? usage.appTotalBytes + fileSize <= usage.limitBytes : true;
+        const isHealthy = usage ? usage.healthy !== false : true;
+        if (hasRoom && isHealthy) {
+          available.push(config);
+        } else {
+          fallback.push(config);
         }
       }
-      return configs[bestIdx];
+
+      return [...available, ...fallback];
     }
   } catch {
-    // Fall back to round-robin below.
+    // Fall back to pure round-robin rotation below.
   }
-  const chosen = configs[rrCursor % configs.length];
-  rrCursor += 1;
-  return chosen;
+
+  return rotated;
 }
 
-export async function uploadToUploadThing(
+async function uploadWithSingleConfig(
+  config: UploadThingConfig,
   buffer: Buffer,
   fileName: string,
   mimeType: string
 ): Promise<UploadThingUploadResult> {
-  const config = await pickOptimalUploadConfig();
-  if (!config) {
-    throw new Error('UploadThing is not configured.');
-  }
-
   const prepared = await uploadThingApiPost<{
     url?: string;
     key?: string;
@@ -244,6 +257,28 @@ export async function uploadToUploadThing(
     (config.appId ? `https://${config.appId}.ufs.sh/f/${fileKey}` : `https://utfs.io/f/${fileKey}`);
 
   return { key: fileKey, url: ufsUrl, appId: config.appId };
+}
+
+export async function uploadToUploadThing(
+  buffer: Buffer,
+  fileName: string,
+  mimeType: string
+): Promise<UploadThingUploadResult> {
+  const rankedConfigs = await getRankedUploadConfigs(buffer.length);
+  if (!rankedConfigs.length) {
+    throw new Error('UploadThing is not configured.');
+  }
+
+  let lastError: unknown = null;
+  for (const config of rankedConfigs) {
+    try {
+      return await uploadWithSingleConfig(config, buffer, fileName, mimeType);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('All configured UploadThing apps failed.');
 }
 
 export async function getFromUploadThing(url: string, range?: string | null): Promise<Response> {

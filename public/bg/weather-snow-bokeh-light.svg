@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240" fill="none">
+  <defs>
+    <radialGradient id="bokehSnowL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.86" />
+      <stop offset="52%" stop-color="#E0F2FE" stop-opacity="0.46" />
+      <stop offset="85%" stop-color="#BAE6FD" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <circle cx="48" cy="42" r="14" fill="url(#bokehSnowL)" />
+  <circle cx="168" cy="28" r="10" fill="url(#bokehSnowL)" />
+  <circle cx="272" cy="74" r="16" fill="url(#bokehSnowL)" />
+  <circle cx="104" cy="138" r="18" fill="url(#bokehSnowL)" />
+  <circle cx="224" cy="168" r="12" fill="url(#bokehSnowL)" />
+  <circle cx="32" cy="204" r="11" fill="url(#bokehSnowL)" />
+  <circle cx="292" cy="212" r="13" fill="url(#bokehSnowL)" />
+</svg>

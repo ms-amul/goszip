@@ -39,7 +39,7 @@ body:has(.live-shell) {
   contain: layout paint style;
   background: var(--surface-primary);
   border: 1px solid var(--glass-border-strong);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--glass-highlight), 0 2px 10px rgba(0, 0, 0, 0.08);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, background-color 160ms ease, box-shadow 180ms ease;
   will-change: transform;
 }

@@ -1,23 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="220" viewBox="0 0 480 220" fill="none">
   <defs>
-    <radialGradient id="sunGlow" cx="88%" cy="8%" r="62%">
-      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.55" />
-      <stop offset="35%" stop-color="#FBBF24" stop-opacity="0.22" />
+    <radialGradient id="sunCorona" cx="86%" cy="10%" r="58%">
+      <stop offset="0%" stop-color="#FFFBEB" stop-opacity="0.72" />
+      <stop offset="16%" stop-color="#FEF08A" stop-opacity="0.46" />
+      <stop offset="42%" stop-color="#FBBF24" stop-opacity="0.18" />
+      <stop offset="72%" stop-color="#F59E0B" stop-opacity="0.06" />
       <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="rayGrad" x1="280" y1="0" x2="140" y2="115" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.26" />
+    <radialGradient id="sunCore" cx="86%" cy="10%" r="16%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#FEF3C7" stop-opacity="0.55" />
       <stop offset="100%" stop-color="#FDE68A" stop-opacity="0" />
-    </linearGradient>
-    <radialGradient id="mote" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FEF9C3" stop-opacity="0.85" />
+    </radialGradient>
+    <radialGradient id="bokehWarm" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.5" />
+      <stop offset="68%" stop-color="#FDE68A" stop-opacity="0.18" />
+      <stop offset="92%" stop-color="#FBBF24" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="dustMote" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFBEB" stop-opacity="0.9" />
+      <stop offset="55%" stop-color="#FDE68A" stop-opacity="0.35" />
       <stop offset="100%" stop-color="#FDE047" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <rect width="320" height="120" fill="url(#sunGlow)" />
-  <polygon points="282,-10 315,-10 210,120 155,120" fill="url(#rayGrad)" />
-  <polygon points="256,-10 278,-10 125,120 88,120" fill="url(#rayGrad)" opacity="0.7" />
-  <circle cx="195" cy="36" r="2.2" fill="url(#mote)" />
-  <circle cx="242" cy="58" r="1.8" fill="url(#mote)" />
-  <circle cx="148" cy="64" r="2" fill="url(#mote)" />
+  <rect width="480" height="220" fill="url(#sunCorona)" />
+  <rect width="480" height="220" fill="url(#sunCore)" />
+  <!-- Subtle optical lens-flare bokeh rings along diagonal axis -->
+  <circle cx="348" cy="54" r="14" fill="url(#bokehWarm)" opacity="0.55" />
+  <circle cx="296" cy="86" r="22" fill="url(#bokehWarm)" opacity="0.38" />
+  <circle cx="238" cy="120" r="10" fill="url(#bokehWarm)" opacity="0.45" />
+  <circle cx="176" cy="156" r="28" fill="url(#bokehWarm)" opacity="0.24" />
+  <!-- Floating atmospheric dust motes -->
+  <circle cx="388" cy="44" r="2.2" fill="url(#dustMote)" />
+  <circle cx="322" cy="72" r="1.6" fill="url(#dustMote)" />
+  <circle cx="268" cy="48" r="2" fill="url(#dustMote)" />
+  <circle cx="215" cy="96" r="2.4" fill="url(#dustMote)" />
+  <circle cx="164" cy="68" r="1.5" fill="url(#dustMote)" />
+  <circle cx="310" cy="134" r="1.8" fill="url(#dustMote)" />
+  <circle cx="122" cy="128" r="2.1" fill="url(#dustMote)" />
+  <circle cx="425" cy="112" r="1.7" fill="url(#dustMote)" />
 </svg>
