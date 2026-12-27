@@ -5,7 +5,7 @@ interface MemberBadgesProps {
   badges?: string[];
   role?: 'user' | 'admin';
   variant?: 'icon' | 'pill';
-  size?: 'xs' | 'sm';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 
 export default function MemberBadges({
@@ -20,8 +20,15 @@ export default function MemberBadges({
 
   if (visible.length === 0) return null;
 
-  const iconSize = size === 'xs' ? 'h-3.5 w-3.5' : 'h-4 w-4';
-  const iconPx = size === 'xs' ? 14 : 16;
+  const iconSize =
+    size === 'xs'
+      ? 'h-3.5 w-3.5'
+      : size === 'md'
+        ? 'h-5 w-5'
+        : size === 'lg'
+          ? 'h-6 w-6'
+          : 'h-4 w-4';
+  const iconPx = size === 'xs' ? 14 : size === 'md' ? 20 : size === 'lg' ? 24 : 16;
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 align-middle">

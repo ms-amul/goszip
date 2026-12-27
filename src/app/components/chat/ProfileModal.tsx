@@ -26,7 +26,6 @@ import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import { usePwa } from '@/app/components/PwaProvider';
 import SmartImage from '@/app/components/SmartImage';
-import UserAvatar from '@/app/components/UserAvatar';
 import { BADGE_LABELS, MEMBER_BADGES, canUseAutoReply, canViewIpInfo, hasAdminAccess, type MemberBadge } from '@/lib/badges';
 import type { NotificationCategory, NotificationPreferences } from '@/lib/notificationPrefs';
 import { formatGenderLabel, type UserGender, type UserStatus } from '@/lib/profile';
@@ -162,6 +161,11 @@ export default function ProfileModal({
 
   const displayStatus = isOwn ? statusDraft : profileDetails?.status || 'free';
   const currentStatusMeta = STATUS_OPTIONS.find(opt => opt.value === displayStatus) || STATUS_OPTIONS[0];
+  const heroUsername = isOwn
+    ? usernameDraft || profileDetails?.username || user.username
+    : profileDetails?.username || 'Member';
+  const heroSrc = isOwn ? profileImageDraft : profileDetails?.profileImage;
+  const heroFailed = Boolean(heroSrc && heroImageFailedSrc === heroSrc);
 
   return (
     <div
@@ -174,28 +178,25 @@ export default function ProfileModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-labelledby="profile-title"
+        aria-label={isOwn ? 'Edit your profile' : profileDetails?.username || 'Member profile'}
         className="profile-panel ios-glass-panel relative flex max-h-[94dvh] w-full max-w-[100vw] min-w-0 flex-col overflow-hidden rounded-t-2xl sm:max-w-3xl sm:rounded-2xl"
       >
-        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-between px-3.5 py-3 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <UserAvatar
-              username={isOwn ? usernameDraft || profileDetails?.username || user.username : profileDetails?.username || 'Member'}
-              src={isOwn ? profileImageDraft : profileDetails?.profileImage}
-              gender={isOwn ? genderDraft : profileDetails?.gender}
-              size="sm"
-              shape="squircle"
-              className="rounded-md"
+        {heroSrc && !heroFailed && (
+          <div aria-hidden="true" className="profile-modal-ambient-glow">
+            <SmartImage
+              src={heroSrc}
+              alt=""
+              width={240}
+              height={240}
+              sizes="(max-width: 768px) 100vw, 768px"
+              quality={65}
+              referrerPolicy="no-referrer"
+              className="h-full w-full scale-125 object-cover object-bottom opacity-60 saturate-150 blur-3xl"
             />
-            <div>
-              <p className="text-[9px] font-semibold text-white/70">
-                {isOwn ? 'Account & Preferences' : profileDetails?.isGuest ? 'Guest Profile' : 'Member Profile'}
-              </p>
-              <h2 id="profile-title" className="text-sm font-semibold text-white">
-                {isOwn ? 'Edit your profile' : profileDetails?.username || 'Member'}
-              </h2>
-            </div>
+            <div className="profile-modal-ambient-fade" />
           </div>
+        )}
+        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-end px-3.5 py-3 sm:px-5">
           <button
             type="button"
             onClick={onClose}
@@ -207,7 +208,7 @@ export default function ProfileModal({
           </button>
         </header>
 
-        <div className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <div className="relative z-[1] min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
           {profileLoading ? (
             <div className="grid min-h-56 place-items-center">
               <LoaderCircle className="h-5 w-5 animate-spin text-[var(--accent-text)]" />
@@ -219,63 +220,29 @@ export default function ProfileModal({
           ) : (
             profileDetails && (
               <div className="relative w-full min-w-0 overflow-x-clip">
-                {(() => {
-                  const heroUsername = isOwn ? usernameDraft || profileDetails.username : profileDetails.username;
-                  const heroSrc = isOwn ? profileImageDraft : profileDetails.profileImage;
-                  const heroFailed = Boolean(heroSrc && heroImageFailedSrc === heroSrc);
-                  return (
-                    <div className="profile-hero-backdrop">
-                      {heroSrc && !heroFailed ? (
-                        <SmartImage
-                          src={heroSrc}
-                          alt={`${heroUsername} profile`}
-                          width={1200}
-                          height={1600}
-                          sizes="(max-width: 768px) 100vw, 768px"
-                          quality={75}
-                          priority
-                          onError={() => setHeroImageFailedSrc(heroSrc ?? null)}
-                          referrerPolicy="no-referrer"
-                          className="profile-hero-img block h-auto max-h-[62dvh] min-h-[340px] w-full object-cover object-center sm:max-h-[64dvh] sm:min-h-[380px]"
-                        />
-                      ) : (
-                        <div className="profile-hero-fallback grid min-h-[340px] w-full place-items-center text-[clamp(4.5rem,16vw,8rem)] font-bold uppercase text-[var(--text-primary)] sm:min-h-[380px]">
-                          <span>{heroUsername.slice(0, 1)}</span>
-                        </div>
-                      )}
-                      <div className="profile-cover-shade" />
+                <div className="profile-hero-backdrop">
+                  {heroSrc && !heroFailed ? (
+                    <SmartImage
+                      src={heroSrc}
+                      alt={`${heroUsername} profile`}
+                      width={1200}
+                      height={1600}
+                      sizes="(max-width: 768px) 100vw, 768px"
+                      quality={75}
+                      priority
+                      onError={() => setHeroImageFailedSrc(heroSrc ?? null)}
+                      referrerPolicy="no-referrer"
+                      className="profile-hero-img block h-auto max-h-[62dvh] min-h-[340px] w-full object-cover object-center sm:max-h-none sm:min-h-0 sm:object-contain"
+                    />
+                  ) : (
+                    <div className="profile-hero-fallback grid min-h-[340px] w-full place-items-center text-[clamp(4.5rem,16vw,8rem)] font-bold uppercase text-[var(--text-primary)] sm:min-h-[380px]">
+                      <span>{heroUsername.slice(0, 1)}</span>
                     </div>
-                  );
-                })()}
+                  )}
+                </div>
 
                 <div className="profile-immersive-sheet">
                   <div className="profile-cover-content">
-                    <div className="min-w-0 flex-1">
-                      <h3 className="max-w-full break-words text-xl font-semibold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)] sm:text-2xl">
-                        {isOwn ? usernameDraft || profileDetails.username : profileDetails.username}
-                      </h3>
-                      <div className="profile-cover-meta mt-1.5 flex max-w-full flex-wrap items-center gap-1.5">
-                        {profileDetails.badges?.length || profileDetails.role === 'admin' ? (
-                          <MemberBadges badges={profileDetails.badges} role={profileDetails.role} size="xs" />
-                        ) : null}
-                        <span className="profile-cover-role">
-                          {profileDetails.role === 'admin'
-                            ? 'Owner'
-                            : profileDetails.badges?.[0] &&
-                                BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
-                              ? BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
-                              : profileDetails.isGuest
-                                ? 'Guest'
-                                : 'Member'}
-                        </span>
-                        {typeof profileDetails.age === 'number' && (
-                          <span className="profile-age-chip">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            {profileDetails.age} years
-                          </span>
-                        )}
-                      </div>
-                    </div>
                     <div className="profile-cover-actions">
                       {isOwn ? (
                         <span title={currentStatusMeta.label} className="profile-cover-status">
@@ -286,14 +253,14 @@ export default function ProfileModal({
                         <button
                           type="button"
                           onClick={() => onMessageUser(profileDetails)}
-                          className="profile-cover-message ios-send-btn inline-flex min-h-8 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-1 text-[10px] font-semibold shadow-sm"
+                          className="profile-cover-message ios-send-btn inline-flex min-h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 py-0.5 text-[10px] font-semibold shadow-sm"
                         >
                           <span title={currentStatusMeta.label} className="profile-cover-message-status">
                             <span className={`h-1.5 w-1.5 rounded-full ${currentStatusMeta.dotClass}`} />
                             {currentStatusMeta.label}
                           </span>
                           <span aria-hidden="true" className="profile-cover-message-divider" />
-                          <MessageCircle className="h-3.5 w-3.5" />
+                          <MessageCircle className="h-3 w-3" />
                           <span>Message</span>
                         </button>
                       )}
@@ -305,9 +272,9 @@ export default function ProfileModal({
                             if (liveBotId) onImpersonateBot(liveBotId);
                           }}
                           disabled={impersonatingBot}
-                          className="inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-white/25 bg-black/35 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md disabled:opacity-60"
+                          className="inline-flex min-h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-black/55 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md disabled:opacity-60"
                         >
-                          {impersonatingBot ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
+                          {impersonatingBot ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <ExternalLink className="h-3 w-3" />}
                           <span>{impersonatingBot ? 'Opening…' : 'Impersonate'}</span>
                         </button>
                       )}
@@ -320,6 +287,30 @@ export default function ProfileModal({
                   )}
 
                   <div className="profile-detail-stack min-w-0 space-y-4 overflow-x-hidden px-3.5 pb-5 sm:px-5">
+                    <div
+                      aria-hidden="true"
+                      className="mx-auto -mt-1.5 mb-1 h-1.5 w-12 rounded-full bg-[var(--text-primary)]/25"
+                    />
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <h3 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+                        {isOwn ? usernameDraft || profileDetails.username : profileDetails.username}
+                      </h3>
+                      <div className="profile-cover-meta flex shrink-0 items-center gap-1.5">
+                        {profileDetails.badges?.length || profileDetails.role === 'admin' ? (
+                          <MemberBadges badges={profileDetails.badges} role={profileDetails.role} size="lg" />
+                        ) : null}
+                        <span className="profile-cover-role">
+                          {profileDetails.role === 'admin'
+                            ? 'Owner'
+                            : profileDetails.badges?.[0] &&
+                                BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
+                              ? BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
+                              : profileDetails.isGuest
+                                ? 'Guest'
+                                : 'Member'}
+                        </span>
+                      </div>
+                    </div>
                 {isOwn && canUseAutoReply(user) && (
                   <label className="flex items-center justify-between gap-4 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
                     <span>
@@ -768,7 +759,6 @@ export default function ProfileModal({
                         <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3">
                           <div className="flex items-center justify-between">
                             <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">Age</p>
-                            <span className="gz-accent-soft rounded-md border px-1.5 py-0.5 text-[9px] font-bold">AGE</span>
                           </div>
                           <p className="mt-1.5 text-sm font-semibold tabular-nums text-[var(--text-primary)]">
                             {typeof profileDetails.age === 'number' ? `${profileDetails.age} yrs` : 'Hidden'}
