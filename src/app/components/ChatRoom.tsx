@@ -27,6 +27,7 @@ import {
   type NotificationPreferences,
 } from '@/lib/notificationPrefs';
 import type { UserGender, UserStatus } from '@/lib/profile';
+import { invalidateUserPfpCache, syncPfpRegistry } from '@/lib/pfpCache';
 import type { ReplyQuote } from '@/lib/reply';
 import type { ScribbleGuess, ScribblePublicState, ScribbleStroke } from '@/lib/scribble';
 import {
@@ -1135,6 +1136,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     let syncingUsers = false;
 
     const applyUsersRoster = (usersList: Array<Omit<Contact, 'unreadCount' | 'lastMessage' | 'lastMessageAt'>>) => {
+      syncPfpRegistry(usersList);
       setContacts(current => {
         const previousMap = new Map(current.map(contact => [contact.id, contact]));
         return sortUsersByRank(
@@ -1878,6 +1880,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             })
           );
           setContacts(nextContacts);
+          syncPfpRegistry(nextContacts);
           if (roomsData.success) setRooms(roomsData.rooms);
           const lounge = roomsData.rooms?.find(room => room.isDefault);
           const initialParams = new URLSearchParams(window.location.search);
@@ -2534,6 +2537,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Unable to save profile.');
+      invalidateUserPfpCache(data.profile.id, user?.profileImage, data.profile.profileImage);
       setProfileDetails(data.profile);
       setUser(current => (current ? { ...current, ...data.profile } : current));
       setContacts(current =>

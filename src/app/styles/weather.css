@@ -263,10 +263,10 @@ html[data-theme='light'] .sidebar-weather-thunderstorm {
   will-change: transform;
 }
 html[data-theme='light'] .sidebar-storm-canopy {
-  opacity: 0.36;
+  opacity: 0.26;
 }
 html[data-theme='light'] .sidebar-storm-canopy-b {
-  opacity: 0.26;
+  opacity: 0.18;
 }
 .chat-wallpaper-weather-layer .sidebar-storm-canopy,
 .chat-wallpaper-weather-layer .sidebar-storm-canopy-b {

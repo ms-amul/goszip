@@ -2,8 +2,10 @@
 const CACHE_VERSION = 'v1.0';
 const CACHE_PREFIX = 'goszip-';
 const STATIC_MEDIA_CACHE = `${CACHE_PREFIX}public-media-${CACHE_VERSION}`;
+const PFP_CACHE = `${CACHE_PREFIX}pfp-${CACHE_VERSION}`;
 const NEXT_CHUNKS_CACHE = `${CACHE_PREFIX}next-chunks-${CACHE_VERSION}`;
 const IMAGE_OPTIMIZER_CACHE = `${CACHE_PREFIX}images-${CACHE_VERSION}`;
+const PFP_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
 const PRECACHE_PUBLIC_ASSETS = [
   '/icons/icon-192x192.png',
@@ -78,6 +80,90 @@ async function staleWhileRevalidate(request, cacheName, maxEntries) {
   return cached || networkPromise;
 }
 
+async function pfpCacheFirst(request, cacheName, maxEntries) {
+  const cache = await caches.open(cacheName).catch(() => null);
+  if (cache) {
+    const cached = await cache.match(request).catch(() => null);
+    if (cached) {
+      const tsHeader = cached.headers.get('x-goszip-cached-at');
+      const dateHeader = cached.headers.get('date');
+      const cachedAt = tsHeader ? Number(tsHeader) : dateHeader ? Date.parse(dateHeader) : 0;
+      if (cachedAt && Date.now() - cachedAt < PFP_TTL_MS) {
+        return cached;
+      }
+    }
+  }
+
+  const response = await fetch(request);
+  if (cache && response && response.ok) {
+    try {
+      const headers = new Headers(response.headers);
+      headers.set('x-goszip-cached-at', String(Date.now()));
+      const stamped = new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+      cache
+        .put(request, stamped)
+        .then(() => trimCache(cacheName, maxEntries))
+        .catch(() => {});
+    } catch {
+      // Fallback to storing raw response.
+      cache
+        .put(request, response.clone())
+        .then(() => trimCache(cacheName, maxEntries))
+        .catch(() => {});
+    }
+  }
+  return response;
+}
+
+async function externalImageCacheFirst(request, cacheName, maxEntries) {
+  const cache = await caches.open(cacheName).catch(() => null);
+  if (cache) {
+    const cached = await cache.match(request).catch(() => null);
+    if (cached) {
+      const tsHeader = cached.headers.get('x-goszip-cached-at');
+      const dateHeader = cached.headers.get('date');
+      const cachedAt = tsHeader ? Number(tsHeader) : dateHeader ? Date.parse(dateHeader) : 0;
+      if (!cachedAt || Date.now() - cachedAt < PFP_TTL_MS) {
+        return cached;
+      }
+    }
+  }
+
+  const response = await fetch(request);
+  if (cache && response) {
+    if (response.ok) {
+      try {
+        const headers = new Headers(response.headers);
+        headers.set('x-goszip-cached-at', String(Date.now()));
+        const stamped = new Response(response.clone().body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+        cache
+          .put(request, stamped)
+          .then(() => trimCache(cacheName, maxEntries))
+          .catch(() => {});
+      } catch {
+        cache
+          .put(request, response.clone())
+          .then(() => trimCache(cacheName, maxEntries))
+          .catch(() => {});
+      }
+    } else if (response.type === 'opaque') {
+      cache
+        .put(request, response.clone())
+        .then(() => trimCache(cacheName, maxEntries))
+        .catch(() => {});
+    }
+  }
+  return response;
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches
@@ -88,7 +174,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  const keep = new Set([STATIC_MEDIA_CACHE, NEXT_CHUNKS_CACHE, IMAGE_OPTIMIZER_CACHE]);
+  const keep = new Set([STATIC_MEDIA_CACHE, PFP_CACHE, NEXT_CHUNKS_CACHE, IMAGE_OPTIMIZER_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -106,9 +192,16 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
   // Never interfere with local dev HMR / unhashed chunks.
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return;
+
+  // Cross-origin user-provided image/GIF URLs -> 1-day client cache with instant invalidation on PFP update
+  if (url.origin !== self.location.origin) {
+    if (url.protocol === 'https:' && request.destination === 'image') {
+      event.respondWith(externalImageCacheFirst(request, PFP_CACHE, 220));
+    }
+    return;
+  }
 
   // Never intercept navigations, RSC Flight payloads, APIs, WebSocket upgrades, or admin routes.
   if (request.mode === 'navigate' || url.searchParams.has('_rsc')) return;
@@ -121,10 +214,15 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 2. Mutable public static media (backgrounds, avatars, role badges, icons) -> instant cache + background refresh on new deploys
+  // 2. User PFPs (1-day cache-first with instant invalidation on profile update)
+  if (url.pathname.startsWith('/pfp/')) {
+    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 160));
+    return;
+  }
+
+  // 3. Mutable public static media (backgrounds, role badges, icons) -> instant cache + background refresh on new deploys
   if (
     url.pathname.startsWith('/bg/') ||
-    url.pathname.startsWith('/pfp/') ||
     url.pathname.startsWith('/roles/') ||
     url.pathname.startsWith('/icons/') ||
     url.pathname === '/icon.svg'
@@ -133,7 +231,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. Static audio
+  // 4. Static audio
   if (
     url.pathname.startsWith('/audio/') ||
     url.pathname === '/notification.mp3'
@@ -142,15 +240,50 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. Local optimized images (PFPs & role assets)
+  // 5. All /_next/image requests (local PFPs + external HTTPS user URLs) -> 1-day cache-first
   if (url.pathname === '/_next/image') {
-    event.respondWith(staleWhileRevalidate(request, IMAGE_OPTIMIZER_CACHE, 80));
+    event.respondWith(pfpCacheFirst(request, PFP_CACHE, 220));
   }
 });
 
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     void self.skipWaiting();
+    return;
+  }
+  if (event.data && event.data.type === 'INVALIDATE_PFP' && Array.isArray(event.data.urls)) {
+    const targets = event.data.urls.filter(u => typeof u === 'string' && u.length > 0);
+    if (!targets.length) return;
+    event.waitUntil(
+      Promise.all(
+        [PFP_CACHE, STATIC_MEDIA_CACHE, IMAGE_OPTIMIZER_CACHE].map(async cacheName => {
+          const cache = await caches.open(cacheName).catch(() => null);
+          if (!cache) return;
+          const keys = await cache.keys();
+          await Promise.all(
+            keys.map(async req => {
+              const reqUrl = req.url;
+              let decodedImgUrl = '';
+              try {
+                const parsed = new URL(reqUrl);
+                if (parsed.pathname === '/_next/image') {
+                  decodedImgUrl = parsed.searchParams.get('url') || '';
+                }
+              } catch {
+                // Ignore malformed URLs.
+              }
+              const hit = targets.some(
+                target =>
+                  reqUrl === target ||
+                  reqUrl.endsWith(target) ||
+                  (decodedImgUrl && (decodedImgUrl === target || decodedImgUrl.endsWith(target)))
+              );
+              if (hit) await cache.delete(req);
+            })
+          );
+        })
+      )
+    );
   }
 });
 

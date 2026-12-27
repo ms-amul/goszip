@@ -264,9 +264,7 @@ export default function ChatSidebar({
           <button
             type="button"
             onClick={() => onOpenProfile(user.id)}
-            className={`relative z-[1] flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-opacity hover:opacity-85 ${
-              sidebarWeather !== 'none' ? 'bg-[var(--surface-primary)]/68' : ''
-            }`}
+            className="relative z-[1] flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 text-left transition-opacity hover:opacity-85"
             aria-label="View your profile"
           >
             <span className="relative inline-flex shrink-0 items-center justify-center">
@@ -284,7 +282,7 @@ export default function ChatSidebar({
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1 overflow-hidden">
                 <MemberBadges badges={user.badges} role={user.role} size="xs" />
-                <span className="min-w-0 truncate text-[13px] font-semibold leading-tight text-[var(--text-primary)]">
+                <span className="min-w-0 truncate text-[14px] font-semibold leading-tight text-[var(--text-primary)]">
                   {user.username}
                 </span>
               </span>
