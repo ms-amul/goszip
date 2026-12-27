@@ -119,7 +119,7 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
 
   return (
     <div
-      className="profile-overlay fixed inset-0 z-[70] grid place-items-center p-3 sm:p-4"
+      className="profile-overlay fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
       role="presentation"
       onMouseDown={event => {
         if (event.target === event.currentTarget) onClose();
@@ -129,7 +129,7 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
         role="dialog"
         aria-modal="true"
         aria-labelledby="giphy-picker-title"
-        className="profile-panel ios-glass-panel flex max-h-[86dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl"
+        className="profile-panel ios-glass-panel flex max-h-[86dvh] w-full max-w-[min(94vw,36rem)] min-w-0 flex-col overflow-hidden rounded-2xl"
       >
         <header className="ios-glass-panel-header flex shrink-0 items-center justify-between px-5 py-4">
           <div>
@@ -151,7 +151,7 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
           </button>
         </header>
 
-        <div className="shrink-0 space-y-2.5 border-b border-[var(--glass-border)] px-5 py-3">
+        <div className="min-w-0 shrink-0 space-y-2.5 border-b border-[var(--glass-border)] px-4 py-3 sm:px-5">
           <form
             onSubmit={event => {
               event.preventDefault();
@@ -187,7 +187,7 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
             )}
           </form>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          <div className="flex w-full min-w-0 flex-wrap gap-1.5">
             {QUICK_TAGS.map(tag => {
               const selected = (tag === 'Trending' && !query.trim()) || activeTag === tag;
               return (

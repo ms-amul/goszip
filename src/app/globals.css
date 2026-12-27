@@ -319,6 +319,7 @@ textarea:focus-visible {
 
 .glass-4,
 .ios-glass-panel {
+  contain: layout;
   background: var(--glass-panel-bg);
   border: 1px solid var(--glass-border-strong);
   box-shadow: var(--glass-highlight), var(--glass-shadow);
@@ -326,7 +327,6 @@ textarea:focus-visible {
 
 .profile-overlay {
   background: var(--modal-backdrop-bg);
-  animation: overlay-in 150ms ease-out both;
 }
 
 .ios-glass-panel-header {

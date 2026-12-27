@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { CornerUpLeft, EyeOff, Flag, Flame, LoaderCircle, Play, Sparkles, Trash2, Zap } from 'lucide-react';
+import { ArrowUpRight, CornerUpLeft, EyeOff, Flag, Flame, Gamepad2, Link2, LoaderCircle, Play, Sparkles, Trash2, Zap } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import SmartImage from '@/app/components/SmartImage';
@@ -117,19 +117,87 @@ export default function MessageThread({
     }, 1600);
   };
 
+  const parseOwnDomainLink = (raw: string): { href: string; label: string; subtitle: string; isLive: boolean } | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    let pathname = '';
+    let search = '';
+    let hash = '';
+    if (trimmed.startsWith('/')) {
+      try {
+        const parsed = new URL(trimmed, 'https://goszip.local');
+        pathname = parsed.pathname;
+        search = parsed.search;
+        hash = parsed.hash;
+      } catch {
+        return null;
+      }
+    } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      if (typeof window === 'undefined') return null;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.origin !== window.location.origin) return null;
+        pathname = parsed.pathname;
+        search = parsed.search;
+        hash = parsed.hash;
+      } catch {
+        return null;
+      }
+    } else {
+      return null;
+    }
+
+    const href = `${pathname}${search}${hash}` || '/';
+    if (pathname.startsWith('/live/')) {
+      const code = pathname.slice('/live/'.length).split('/')[0]?.toUpperCase();
+      return {
+        href,
+        label: code ? `Join Live · ${code}` : 'Join Live Room',
+        subtitle: 'Tap to enter live space',
+        isLive: true,
+      };
+    }
+    if (pathname === '/live') {
+      return { href, label: 'Live Spaces', subtitle: 'Tap to open Live Arena', isLive: true };
+    }
+    if (pathname.startsWith('/chat')) {
+      return { href, label: 'Open Chat', subtitle: 'Tap to jump in', isLive: false };
+    }
+    if (pathname.startsWith('/management') || pathname.startsWith('/admin')) {
+      return { href, label: 'Management', subtitle: 'Tap to open console', isLive: false };
+    }
+    if (pathname === '/api/cache/clear') {
+      return { href, label: 'Clear Cache', subtitle: 'Empty local cache & reload', isLive: false };
+    }
+    return { href, label: 'Open GosZip', subtitle: 'Tap to view page', isLive: false };
+  };
+
   const renderMessageText = (text: string) => {
-    const parts = text.split(/(https?:\/\/[^\s<>()]+|\/live\/[A-Za-z0-9_-]+|@[A-Za-z0-9_]{3,24}\b)/g);
+    const parts = text.split(/(https?:\/\/[^\s<>()]+|\/(?:live|chat|management|admin|api\/cache\/clear)(?:\/[^\s<>()]*)?(?:\?[^\s<>()]*)?|@[A-Za-z0-9_]{3,24}\b)/g);
     if (parts.length === 1) return text;
     return parts.map((part, index) => {
-      if (part.startsWith('http://') || part.startsWith('https://') || part.startsWith('/live/')) {
-        const isInternal = part.startsWith('/live/') || (typeof window !== 'undefined' && part.startsWith(window.location.origin));
-        const href = isInternal && part.startsWith('http') ? part.slice(window.location.origin.length) || '/' : part;
+      if (part.startsWith('http://') || part.startsWith('https://') || part.startsWith('/')) {
+        const ownLink = parseOwnDomainLink(part);
+        if (ownLink) {
+          return (
+            <a
+              key={index}
+              href={ownLink.href}
+              onClick={event => event.stopPropagation()}
+              className="mx-0.5 inline-flex items-center gap-1 rounded-[7px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 align-baseline text-xs font-semibold text-[var(--accent-text)] no-underline transition-colors hover:bg-[var(--accent-soft-2)]"
+            >
+              {ownLink.isLive ? <Gamepad2 className="h-3 w-3 shrink-0" /> : <Link2 className="h-3 w-3 shrink-0" />}
+              <span>{ownLink.label}</span>
+              <ArrowUpRight className="h-3 w-3 shrink-0 opacity-80" />
+            </a>
+          );
+        }
         return (
           <a
             key={index}
-            href={href}
-            target={isInternal ? undefined : '_blank'}
-            rel={isInternal ? undefined : 'noopener noreferrer'}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={event => event.stopPropagation()}
             className="break-all text-[var(--gz-accent-3)] underline decoration-[var(--gz-accent-border)] underline-offset-2 hover:brightness-110"
           >
@@ -516,9 +584,35 @@ export default function MessageThread({
                           GIF
                         </span>
                       </button>
-                    ) : (
-                      <p className="whitespace-pre-wrap text-sm leading-5">{renderMessageText(message.text)}</p>
-                    ))}
+                    ) : (() => {
+                      const trimmedText = message.text.trim();
+                      const standaloneOwnLink =
+                        trimmedText && !/\s/.test(trimmedText) ? parseOwnDomainLink(trimmedText) : null;
+                      if (standaloneOwnLink) {
+                        return (
+                          <a
+                            href={standaloneOwnLink.href}
+                            onClick={event => event.stopPropagation()}
+                            className="mt-0.5 flex w-full max-w-[232px] items-center gap-2.5 rounded-[8px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-left no-underline transition-colors hover:bg-[var(--accent-soft-2)]"
+                          >
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[7px] bg-[var(--cta-bg)] text-[var(--cta-text)]">
+                              {standaloneOwnLink.isLive ? <Gamepad2 className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
+                                {standaloneOwnLink.label}
+                              </span>
+                              <span className="block truncate text-[10px] text-[var(--text-secondary)]">
+                                {standaloneOwnLink.subtitle}
+                              </span>
+                            </span>
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                          </a>
+                        );
+                      }
+                      return <p className="whitespace-pre-wrap text-sm leading-5">{renderMessageText(message.text)}</p>;
+                    })()
+                  )}
                   {message.game && onGameMove && (
                     <GameCard
                       messageId={message.id}
