@@ -569,8 +569,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!current || !current.queue.length) return;
       const now = Date.now();
       const nextIndex = (current.index + 1) % current.queue.length;
+      const nextQueue = nextIndex === 0 ? buildShuffledRadioQueue(current.queue) : current.queue;
       emitRadioState(contextKey, {
         ...current,
+        queue: nextQueue,
         index: nextIndex,
         playing: true,
         startedAt: now,
@@ -1706,6 +1708,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
               const nextUnread = selectedIdRef.current === contact.id ? 0 : summary.unreadCount;
               if (nextUnread > contact.unreadCount) {
+                loadedConversationIds.current.delete(contact.id);
                 latestUnreadNotice = {
                   username: contact.username,
                   text: summary.lastMessage?.text || 'New personal message',
@@ -3029,7 +3032,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     setReplyTarget(null);
     setSelectedMessageId(null);
     setMessageError('');
-    setHistoryLoading(!loadedConversationIds.current.has(contact.id));
+    const isCached = loadedConversationIds.current.has(contact.id);
+    const cachedList = messages[contact.id] || [];
+    const latestCachedMs = cachedList.length ? new Date(cachedList[cachedList.length - 1].sentAt).getTime() : 0;
+    const contactLastMs = contact.lastMessageAt ? new Date(contact.lastMessageAt).getTime() : 0;
+    const needsRefresh = !isCached || hadUnread || contactLastMs > latestCachedMs;
+    setHistoryLoading(!isCached);
     setContacts(current => current.map(item => (item.id === contact.id ? { ...item, unreadCount: 0 } : item)));
     markConversationRead(contact.id);
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -3040,9 +3048,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         .catch(() => {});
     }
 
-    if (loadedConversationIds.current.has(contact.id)) {
+    if (!needsRefresh) {
       setHistoryLoading(false);
-      if (hadUnread) void fetch(`/api/chat/conversations/${contact.id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
       return;
     }
 
@@ -3060,9 +3067,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         );
         return { ...current, [contact.id]: ordered };
       });
-      if (hadUnread) await fetch(`/api/chat/conversations/${contact.id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
+      if (hadUnread) void fetch(`/api/chat/conversations/${contact.id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
     } catch (error) {
-      setMessageError(error instanceof Error ? error.message : 'Unable to load messages.');
+      if (!isCached) {
+        setMessageError(error instanceof Error ? error.message : 'Unable to load messages.');
+      }
     } finally {
       setHistoryLoading(false);
     }
@@ -3716,47 +3725,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     return data.media.id;
   };
 
-  const startWatchTogether = useCallback(async () => {
-    if (!token || !selectedContact) return;
-    const rawId =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID().replace(/-/g, '')
-        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-    const code = rawId.slice(0, 8);
-    const watchUrl = `${window.location.origin}/live/${code}`;
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(
-        JSON.stringify({
-          type: 'live:invite',
-          roomCode: code,
-          mode: 'watch',
-          targetUserId: selectedContact.id,
-        })
-      );
-    }
-    try {
-      const response = await fetch(`/api/chat/conversations/${selectedContact.id}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `📺 Watch Together! Join me live: ${watchUrl}` }),
-      });
-      const data = await response.json();
-      if (response.ok && data.success && data.message) {
-        const saved = data.message as ChatMessage;
-        seenMessageIdsRef.current.add(saved.id);
-        setMessages(current => {
-          const existing = current[selectedContact.id] || [];
-          return existing.some(item => item.id === saved.id)
-            ? current
-            : { ...current, [selectedContact.id]: [...existing, saved] };
-        });
-      }
-    } catch {
-      // Navigate into the watch room even if invite message fails.
-    }
-    router.push(`/live/${code}?mode=watch`);
-  }, [router, selectedContact, token]);
-
   const handleComposerKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -4187,7 +4155,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       onOpenGiphyModal={() => setGiphyModalOpen(true)}
       onOpenGamesModal={() => setGamesModalOpen(true)}
       onOpenDoodleModal={() => setDoodleModalOpen(true)}
-      onStartWatchTogether={() => void startWatchTogether()}
       onToggleRadio={() => toggleRadioForContext(activeDraftKey)}
       radioActive={Boolean(activeDraftKey && radioByContext[activeDraftKey])}
       onSendLiveMedia={sendLiveMedia}

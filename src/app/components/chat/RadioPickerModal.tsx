@@ -1,11 +1,9 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Disc3, Link2, Music2, Play, Radio, Sparkles, X } from 'lucide-react';
 import UserAvatar from '@/app/components/UserAvatar';
 import {
-  BOLLYWOOD_TOP_PLAYLIST,
-  LIVE_AUDIO_STATIONS,
   RADIO_LANGUAGE_OPTIONS,
   RADIO_MOOD_OPTIONS,
   type RadioLanguage,
@@ -27,6 +25,62 @@ interface RadioPickerModalProps {
   onClose: () => void;
 }
 
+const pfpAccentCache = new Map<string, string>();
+
+function fallbackAccentForUser(user?: RadioAvatarUser, side: 'left' | 'right' = 'left'): string {
+  if (user?.gender === 'female') return '#EC4899';
+  if (user?.gender === 'male') return '#3B82F6';
+  return side === 'left' ? '#6890D8' : '#E87545';
+}
+
+function extractPfpAccent(src: string): Promise<string | null> {
+  if (!src || typeof window === 'undefined') return Promise.resolve(null);
+  const cached = pfpAccentCache.get(src);
+  if (cached) return Promise.resolve(cached);
+
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 8;
+        canvas.height = 8;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const data = ctx.getImageData(0, 0, 8, 8).data;
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 128) continue;
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          count += 1;
+        }
+        if (!count) {
+          resolve(null);
+          return;
+        }
+        const hex = `rgb(${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)})`;
+        pfpAccentCache.set(src, hex);
+        resolve(hex);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export default function RadioPickerModal({
   myUser,
   partnerUser,
@@ -34,20 +88,42 @@ export default function RadioPickerModal({
   onStartCustom,
   onClose,
 }: RadioPickerModalProps) {
-  const partnerName = partnerUser?.username;
   const [tab, setTab] = useState<'curated' | 'custom'>('curated');
   const [mood, setMood] = useState<RadioMood>('all');
   const [language, setLanguage] = useState<RadioLanguage>('hindi');
   const [customUrl, setCustomUrl] = useState('');
   const [customError, setCustomError] = useState('');
+  const [myExtracted, setMyExtracted] = useState<string | null>(null);
+  const [partnerExtracted, setPartnerExtracted] = useState<string | null>(null);
 
-  const matchedCount = useMemo(() => {
-    const all = [...LIVE_AUDIO_STATIONS, ...BOLLYWOOD_TOP_PLAYLIST];
-    const direct = all.filter(
-      t => (mood === 'all' || t.mood === mood) && (language === 'all' || t.language === language)
-    );
-    return direct.length || all.length;
-  }, [language, mood]);
+  const partnerName = partnerUser?.username;
+  const mySrc = myUser?.profileImage || '';
+  const partnerSrc = partnerUser?.profileImage || '';
+
+  useEffect(() => {
+    let active = true;
+    if (!mySrc) return;
+    void extractPfpAccent(mySrc).then(color => {
+      if (active && color) setMyExtracted(color);
+    });
+    return () => {
+      active = false;
+    };
+  }, [mySrc]);
+
+  useEffect(() => {
+    let active = true;
+    if (!partnerSrc) return;
+    void extractPfpAccent(partnerSrc).then(color => {
+      if (active && color) setPartnerExtracted(color);
+    });
+    return () => {
+      active = false;
+    };
+  }, [partnerSrc]);
+
+  const myAccent = myExtracted || fallbackAccentForUser(myUser, 'left');
+  const partnerAccent = partnerExtracted || fallbackAccentForUser(partnerUser, 'right');
 
   const parsedCustom = useMemo(() => {
     const trimmed = customUrl.trim();
@@ -83,25 +159,14 @@ export default function RadioPickerModal({
         aria-labelledby="radio-picker-title"
         className="profile-panel ios-glass-panel relative w-full overflow-hidden rounded-t-3xl border border-[var(--glass-border-strong)] shadow-2xl sm:max-w-md sm:rounded-3xl"
       >
-        {/* Lightweight dual-PFP ambient accent glow */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {myUser?.profileImage && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={myUser.profileImage}
-              alt=""
-              className="absolute -left-12 -top-12 h-48 w-48 rounded-full object-cover opacity-30 saturate-150 blur-3xl"
-            />
-          )}
-          {partnerUser?.profileImage && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={partnerUser.profileImage}
-              alt=""
-              className="absolute -bottom-12 -right-12 h-48 w-48 rounded-full object-cover opacity-30 saturate-150 blur-3xl"
-            />
-          )}
-        </div>
+        {/* Zero-jitter CSS radial gradient mesh derived from both users' PFPs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage: `radial-gradient(circle at 12% 10%, color-mix(in srgb, ${myAccent} 24%, transparent) 0%, transparent 56%), radial-gradient(circle at 88% 92%, color-mix(in srgb, ${partnerAccent} 24%, transparent) 0%, transparent 58%)`,
+          }}
+        />
 
         <header className="relative z-[1] flex items-center justify-between bg-transparent px-5 pb-2 pt-5">
           <div className="flex items-center gap-3">
@@ -158,7 +223,7 @@ export default function RadioPickerModal({
               role="tab"
               aria-selected={tab === 'curated'}
               onClick={() => setTab('curated')}
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors ${
                 tab === 'curated'
                   ? 'bg-[var(--cta-bg)] text-[var(--cta-text)] shadow-sm'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -172,7 +237,7 @@ export default function RadioPickerModal({
               role="tab"
               aria-selected={tab === 'custom'}
               onClick={() => setTab('custom')}
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors ${
                 tab === 'custom'
                   ? 'bg-[var(--cta-bg)] text-[var(--cta-text)] shadow-sm'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -200,7 +265,7 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setMood(opt.value)}
-                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-transform active:scale-95 ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]'
@@ -226,7 +291,7 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setLanguage(opt.value)}
-                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-transform active:scale-95 ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]'
@@ -242,10 +307,10 @@ export default function RadioPickerModal({
               <div className="flex items-center justify-between rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 py-2 text-[11px] text-[var(--text-secondary)]">
                 <span className="flex items-center gap-1.5">
                   <Disc3 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                  <span>Audio-only · Shuffled</span>
+                  <span>Audio-only · Auto-shuffled</span>
                 </span>
-                <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-                  {matchedCount} {matchedCount === 1 ? 'station' : 'tracks'}
+                <span className="font-semibold text-[var(--accent-text)]">
+                  Continuous ∞
                 </span>
               </div>
             </>

@@ -19,7 +19,6 @@ import {
   SkipForward,
   Sparkles,
   Sticker,
-  Tv,
   X,
   Zap,
 } from 'lucide-react';
@@ -60,7 +59,6 @@ interface ChatComposerProps {
   onOpenGiphyModal: () => void;
   onOpenGamesModal: () => void;
   onOpenDoodleModal?: () => void;
-  onStartWatchTogether?: () => void;
   onToggleRadio?: () => void;
   radioActive?: boolean;
   onSendLiveMedia: (file: File | undefined) => void;
@@ -106,7 +104,6 @@ export default function ChatComposer({
   onOpenGiphyModal,
   onOpenGamesModal,
   onOpenDoodleModal,
-  onStartWatchTogether,
   onToggleRadio,
   radioActive = false,
   onSendLiveMedia,
@@ -287,187 +284,217 @@ export default function ChatComposer({
                 </span>
                 {shareMenuOpen && (
                   <div
-                    role="menu"
-                    className="share-media-menu ios-glass-popover absolute bottom-11 left-0 z-30 w-56 space-y-1 rounded-[11px] p-1.5 shadow-2xl"
+                    className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
+                    role="presentation"
+                    onMouseDown={event => {
+                      if (event.target === event.currentTarget) onToggleShareMenu();
+                    }}
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShareMenu();
-                        imageInputRef.current?.click();
-                      }}
-                      className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
+                    <section
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Share and actions"
+                      className="profile-panel ios-glass-panel relative w-full overflow-hidden rounded-t-3xl border border-[var(--glass-border-strong)] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-5"
                     >
-                      <ImagePlus className="h-4 w-4 text-[var(--accent-text)]" />
-                      <span>
-                        <span className="block font-medium">Image or GIF</span>
-                        <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
-                          {showEffects ? 'Stored 3 days · up to 1 MB' : 'Stored 3 hours · up to 1 MB'}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShareMenu();
-                        onStartRecording();
-                      }}
-                      className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                    >
-                      <Mic className="h-4 w-4 text-[var(--success)]" />
-                      <span>
-                        <span className="block font-medium">Voice message</span>
-                        <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
-                          {showEffects ? 'Record audio · 3d storage' : 'Record audio · 3h storage'}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShareMenu();
-                        onOpenGiphyModal();
-                      }}
-                      className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                    >
-                      <Sticker className="h-4 w-4 text-sky-400" />
-                      <span>
-                        <span className="block font-medium">GIPHY GIFs</span>
-                        <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">Search &amp; send trending GIFs</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShareMenu();
-                        onOpenYouTubeModal();
-                      }}
-                      className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                    >
-                      <Youtube className="h-4 w-4 text-red-400" />
-                      <span>
-                        <span className="block font-medium">Find YouTube video</span>
-                        <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">Search and paste a video link</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShareMenu();
-                        onOpenGamesModal();
-                      }}
-                      className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                    >
-                      <Gamepad2 className="h-4 w-4 text-[var(--accent-text)]" />
-                      <span>
-                        <span className="block font-medium">Play games</span>
-                        <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
-                          {showEffects ? 'Tic-Tac-Toe, RPS, Dice, Coin' : 'Word Scramble, Dice, Poll'}
-                        </span>
-                      </span>
-                    </button>
-                    {!showEffects && onToggleAnonymousMode && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onToggleShareMenu();
-                          onToggleAnonymousMode();
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundImage:
+                            'radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 54%), radial-gradient(circle at 90% 94%, color-mix(in srgb, var(--accent-soft-2) 70%, transparent) 0%, transparent 58%)',
                         }}
-                        className={`ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)] ${
-                          anonymousMode ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
-                        }`}
-                      >
-                        <Zap className="h-4 w-4 text-[var(--accent-text)]" />
-                        <span>
-                          <span className="block font-medium">
-                            {anonymousMode ? 'Exit anonymous mode' : 'Anonymous confession'}
+                      />
+                      <div aria-hidden="true" className="relative z-[1] mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--text-primary)]/20 sm:hidden" />
+                      <header className="relative z-[1] mb-3.5 flex items-center justify-between bg-transparent">
+                        <div>
+                          <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                            {showEffects ? 'Direct Chat' : 'Room Actions'}
+                          </p>
+                          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Share &amp; Play</h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onToggleShareMenu}
+                          aria-label="Close share drawer"
+                          className="grid h-7 w-7 place-items-center rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </header>
+
+                      <div className="relative z-[1] grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleShareMenu();
+                            imageInputRef.current?.click();
+                          }}
+                          className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                            <ImagePlus className="h-4 w-4" />
                           </span>
-                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
-                            Hide your name in this room
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">Image / GIF</span>
+                            <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">
+                              {showEffects ? '3d · up to 1 MB' : '3h · up to 1 MB'}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    )}
-                    {showEffects && onToggleRadio && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onToggleShareMenu();
-                          onToggleRadio();
-                        }}
-                        className={`ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)] ${
-                          radioActive ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
-                        }`}
-                      >
-                        <Radio className={`h-4 w-4 text-fuchsia-400 ${radioActive ? 'animate-pulse' : ''}`} />
-                        <span>
-                          <span className="block font-medium">
-                            {radioActive ? 'Radio playing' : 'Radio'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleShareMenu();
+                            onStartRecording();
+                          }}
+                          className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--success)]">
+                            <Mic className="h-4 w-4" />
                           </span>
-                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
-                            Synced audio-only hits
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">Voice note</span>
+                            <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">
+                              {showEffects ? 'Audio · 3d' : 'Audio · 3h'}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    )}
-                    {showEffects && onOpenDoodleModal && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onToggleShareMenu();
-                          onOpenDoodleModal();
-                        }}
-                        className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                      >
-                        <Pencil className="h-4 w-4 text-sky-400" />
-                        <span>
-                          <span className="block font-medium">Quick Doodle</span>
-                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">Sketch &amp; send · View once</span>
-                        </span>
-                      </button>
-                    )}
-                    {showEffects && onStartWatchTogether && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onToggleShareMenu();
-                          onStartWatchTogether();
-                        }}
-                        className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                      >
-                        <Tv className="h-4 w-4 text-[var(--success)]" />
-                        <span>
-                          <span className="block font-medium">Watch Together</span>
-                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">2-person synced YouTube &amp; cam</span>
-                        </span>
-                      </button>
-                    )}
-                    {showEffects && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onToggleShareMenu();
-                          onToggleEffectsMenu();
-                        }}
-                        className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)]"
-                      >
-                        <Sparkles className="h-4 w-4 text-pink-400" />
-                        <span>
-                          <span className="block font-medium">Screen effects</span>
-                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">Confetti, love, angry · 5m DM</span>
-                        </span>
-                      </button>
-                    )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleShareMenu();
+                            onOpenGiphyModal();
+                          }}
+                          className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-400">
+                            <Sticker className="h-4 w-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">GIPHY GIFs</span>
+                            <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">Trending GIFs</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleShareMenu();
+                            onOpenYouTubeModal();
+                          }}
+                          className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-500/15 text-red-400">
+                            <Youtube className="h-4 w-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">YouTube</span>
+                            <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">Share &amp; watch</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleShareMenu();
+                            onOpenGamesModal();
+                          }}
+                          className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                            <Gamepad2 className="h-4 w-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">Play games</span>
+                            <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">
+                              {showEffects ? 'TTT, RPS, Dice' : 'Scramble, Poll'}
+                            </span>
+                          </span>
+                        </button>
+                        {!showEffects && onToggleAnonymousMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleShareMenu();
+                              onToggleAnonymousMode();
+                            }}
+                            className={`ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95 ${
+                              anonymousMode ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
+                            }`}
+                          >
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                              <Zap className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">
+                                {anonymousMode ? 'Exit anon' : 'Anonymous'}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">
+                                Hide name
+                              </span>
+                            </span>
+                          </button>
+                        )}
+                        {showEffects && onToggleRadio && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleShareMenu();
+                              onToggleRadio();
+                            }}
+                            className={`ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95 ${
+                              radioActive ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
+                            }`}
+                          >
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-fuchsia-500/15 text-fuchsia-400">
+                              <Radio className={`h-4 w-4 ${radioActive ? 'animate-pulse' : ''}`} />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">
+                                {radioActive ? 'Radio on' : 'Radio'}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">
+                                Synced audio
+                              </span>
+                            </span>
+                          </button>
+                        )}
+                        {showEffects && onOpenDoodleModal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleShareMenu();
+                              onOpenDoodleModal();
+                            }}
+                            className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                          >
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-400">
+                              <Pencil className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">Quick Doodle</span>
+                              <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">View once sketch</span>
+                            </span>
+                          </button>
+                        )}
+                        {showEffects && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleShareMenu();
+                              onToggleEffectsMenu();
+                            }}
+                            className="ios-glass-menu-tile flex items-center gap-2.5 rounded-2xl p-3 text-left text-xs text-[var(--text-primary)] transition-transform active:scale-95"
+                          >
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-pink-500/15 text-pink-400">
+                              <Sparkles className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">Screen FX</span>
+                              <span className="mt-0.5 block truncate text-[10px] text-[var(--text-secondary)]">5m DM effects</span>
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </section>
                   </div>
                 )}
                 {showEffects && effectsMenuOpen && (

@@ -172,7 +172,7 @@ export default function ChatRadioBar({
             controls: 0,
             playsinline: 1,
             rel: 0,
-            ...(playlistId ? { listType: 'playlist', list: playlistId } : { start: Math.floor(seekSec) }),
+            ...(playlistId ? { listType: 'playlist', list: playlistId, loop: 1 } : { start: Math.floor(seekSec) }),
           },
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
