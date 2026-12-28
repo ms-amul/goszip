@@ -81,31 +81,41 @@ export default function ChatRadioBar({
   const currentTrack = state.queue[state.index % Math.max(1, state.queue.length)] || null;
   const streamUrl = currentTrack?.streamUrl || '';
 
-  // Native <audio> engine for HTTPS live streams (supports true Android/iOS background & lock-screen play)
+  // Native DOM <audio> engine for HTTPS live streams (supports true Android/iOS background & lock-screen play)
   useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
     if (!currentTrack || !streamUrl) {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.src = '';
-        audioRef.current = null;
-      }
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
       return;
     }
 
-    let audio = audioRef.current;
-    if (!audio) {
-      audio = new Audio();
-      audio.preload = 'none';
-      audioRef.current = audio;
-    }
     if (audio.src !== streamUrl) {
       audio.src = streamUrl;
     }
     audio.volume = 0.85;
     audio.muted = mutedRef.current;
 
-    const handleCanPlay = () => setAutoplayBlocked(false);
-    const handleError = () => onEndedRef.current();
+    let retried = false;
+    let retryTimer: number | null = null;
+    const handleCanPlay = () => {
+      retried = false;
+      setAutoplayBlocked(false);
+    };
+    const handleError = () => {
+      if (!retried && stateRef.current.playing) {
+        retried = true;
+        retryTimer = window.setTimeout(() => {
+          if (!stateRef.current.playing || !audioRef.current) return;
+          audioRef.current.load();
+          void audioRef.current.play().catch(() => onEndedRef.current());
+        }, 1500);
+        return;
+      }
+      onEndedRef.current();
+    };
     audio.addEventListener('playing', handleCanPlay);
     audio.addEventListener('error', handleError);
 
@@ -118,8 +128,9 @@ export default function ChatRadioBar({
     }
 
     return () => {
-      audio?.removeEventListener('playing', handleCanPlay);
-      audio?.removeEventListener('error', handleError);
+      if (retryTimer) window.clearTimeout(retryTimer);
+      audio.removeEventListener('playing', handleCanPlay);
+      audio.removeEventListener('error', handleError);
     };
   }, [currentTrack, state.playing, streamUrl]);
 
@@ -166,14 +177,15 @@ export default function ChatRadioBar({
         containerRef.current.innerHTML = '';
         containerRef.current.appendChild(hostEl);
         playerRef.current = new YTPlayer(hostEl, {
-          height: '1',
-          width: '1',
+          height: '2',
+          width: '2',
           ...(playlistId ? {} : { videoId: currentTrack.videoId }),
           playerVars: {
             autoplay: state.playing ? 1 : 0,
             controls: 0,
             playsinline: 1,
             rel: 0,
+            ...(typeof window !== 'undefined' ? { origin: window.location.origin } : {}),
             ...(playlistId ? { listType: 'playlist', list: playlistId, loop: 1 } : { start: Math.floor(seekSec) }),
           },
           events: {
@@ -245,13 +257,13 @@ export default function ChatRadioBar({
   }, [currentTrack, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl]);
 
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
       playerRef.current?.destroy?.();
       playerRef.current = null;
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.src = '';
-        audioRef.current = null;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
       }
     };
   }, []);
@@ -340,6 +352,10 @@ export default function ChatRadioBar({
           ],
         });
         navigator.mediaSession.setActionHandler('play', () => resyncOnReturn());
+        navigator.mediaSession.setActionHandler('pause', () => {
+          audioRef.current?.pause();
+          playerRef.current?.pauseVideo?.();
+        });
         navigator.mediaSession.setActionHandler('nexttrack', () => onEndedRef.current());
       } catch {
         // Ignore unsupported MediaSession
@@ -363,11 +379,12 @@ export default function ChatRadioBar({
       : 100;
 
   return (
-    <div className={headless ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-px w-px overflow-hidden opacity-[0.002]' : 'mb-2'}>
+    <div className={headless ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]' : 'mb-2'}>
+      <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" className="hidden" />
       <div
         ref={containerRef}
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 right-0 z-[1] h-px w-px overflow-hidden opacity-[0.002]"
+        className="pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]"
       />
       {!headless && (
         <div className="radio-bar-shell ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-full border border-[var(--accent-border)] py-1.5 pl-2 pr-2.5 shadow-lg">
