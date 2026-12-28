@@ -2,48 +2,6 @@ export const REACTION_EMOJIS = ['❤️', '😂', '🔥', '👀', '👏'] as con
 
 const DRAFTS_STORAGE_KEY = 'goszip-drafts-v1';
 const MUTED_CHATS_KEY = 'goszip-muted-chats-v1';
-const ICEBREAKER_DISMISS_KEY = 'goszip-icebreaker-dismissed-v1';
-
-const ICEBREAKERS = [
-  'What song have you had on repeat all week?',
-  'If you could teleport anywhere for dinner tonight, where would you go?',
-  'What is a small win you had today?',
-  'Night owl or early bird—and what keeps you up?',
-  'Drop a movie or show everyone should watch at least once.',
-  'Coffee, chai, or something else to power through the day?',
-  'What hobby or skill are you secretly trying to get better at?',
-  'If today had a theme song, what would it be?',
-  'What is the best trip or hangout you have been on recently?',
-  'Hot take: what popular food do you think is overrated?',
-];
-
-export function getDailyIcebreaker(date = new Date()): { dateKey: string; prompt: string } {
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  const dateKey = `${yyyy}-${mm}-${dd}`;
-  const dayNumber = Math.floor(Date.UTC(yyyy, date.getMonth(), date.getDate()) / 86_400_000);
-  const prompt = ICEBREAKERS[Math.abs(dayNumber) % ICEBREAKERS.length] || ICEBREAKERS[0];
-  return { dateKey, prompt };
-}
-
-export function isIcebreakerDismissed(dateKey: string): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.localStorage.getItem(ICEBREAKER_DISMISS_KEY) === dateKey;
-  } catch {
-    return false;
-  }
-}
-
-export function dismissIcebreaker(dateKey: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(ICEBREAKER_DISMISS_KEY, dateKey);
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 export function getChatDraft(chatKey: string): string {
   if (typeof window === 'undefined' || !chatKey) return '';

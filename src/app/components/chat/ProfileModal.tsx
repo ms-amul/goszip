@@ -319,38 +319,40 @@ export default function ProfileModal({
                     </p>
                   )}
 
-                  <div className="profile-detail-stack min-w-0 space-y-4 overflow-x-hidden px-3.5 pb-5 sm:px-5">
+                  <div className="profile-detail-stack min-w-0 space-y-2.5 overflow-x-hidden px-3.5 pb-4 sm:px-5">
                     <div
                       aria-hidden="true"
-                      className="mx-auto -mt-1.5 mb-1 h-1.5 w-12 rounded-full bg-[var(--text-primary)]/25"
+                      className="mx-auto -mt-1 mb-0.5 h-1.5 w-12 rounded-full bg-[var(--text-primary)]/25"
                     />
-                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <h3 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
-                        {isOwn ? usernameDraft || profileDetails.username : profileDetails.username}
-                      </h3>
-                      <div className="profile-cover-meta flex shrink-0 items-center gap-1.5">
-                        {profileDetails.badges?.length || profileDetails.role === 'admin' ? (
-                          <MemberBadges badges={profileDetails.badges} role={profileDetails.role} size="lg" />
-                        ) : null}
-                        <span className="profile-cover-role">
-                          {profileDetails.role === 'admin'
-                            ? 'Owner'
-                            : profileDetails.badges?.[0] &&
-                                BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
-                              ? BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
-                              : profileDetails.isGuest
-                                ? 'Guest'
-                                : 'Member'}
-                        </span>
+                    <div>
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <h3 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+                          {isOwn ? usernameDraft || profileDetails.username : profileDetails.username}
+                        </h3>
+                        <div className="profile-cover-meta flex shrink-0 items-center gap-1.5">
+                          {profileDetails.badges?.length || profileDetails.role === 'admin' ? (
+                            <MemberBadges badges={profileDetails.badges} role={profileDetails.role} size="lg" />
+                          ) : null}
+                          <span className="profile-cover-role">
+                            {profileDetails.role === 'admin'
+                              ? 'Owner'
+                              : profileDetails.badges?.[0] &&
+                                  BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
+                                ? BADGE_LABELS[profileDetails.badges[0] as MemberBadge]
+                                : profileDetails.isGuest
+                                  ? 'Guest'
+                                  : 'Member'}
+                          </span>
+                        </div>
                       </div>
+                      {profileDetails.bio && (
+                        <p className="profile-bio-text mt-1 text-[11.5px] font-medium leading-snug">
+                          {profileDetails.bio}
+                        </p>
+                      )}
                     </div>
-                    {profileDetails.bio && (
-                      <p className="rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)]/75 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {profileDetails.bio}
-                      </p>
-                    )}
                 {isOwn && canUseAutoReply(user) && (
-                  <label className="flex items-center justify-between gap-4 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
+                  <label className="flex items-center justify-between gap-4 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3">
                     <span>
                       <span className="block text-xs font-semibold text-[var(--text-primary)]">Auto reply</span>
                       <span className="mt-0.5 block text-[10px] text-[var(--text-muted)]">Reply automatically to direct messages</span>
@@ -369,9 +371,9 @@ export default function ProfileModal({
                 )}
 
                 {isOwn ? (
-                  <form onSubmit={onSaveProfile} className="grid min-w-0 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+                  <form onSubmit={onSaveProfile} className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
                     {/* Section 1: Identity & Presence */}
-                    <section className="space-y-3.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5 sm:row-span-2">
+                    <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 sm:row-span-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[var(--accent-text)]">
                           Identity &amp; Presence
@@ -426,9 +428,9 @@ export default function ProfileModal({
                         </p>
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-2.5 sm:grid-cols-2">
                         <label className="block">
-                          <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-secondary)]">Username</span>
+                          <span className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">Username</span>
                           <input
                             required
                             minLength={3}
@@ -440,24 +442,28 @@ export default function ProfileModal({
                           />
                         </label>
                         <div>
-                          <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-secondary)]">Gender ring</span>
+                          <span className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">Gender ring</span>
                           <div className="grid grid-cols-3 gap-1">
                             {GENDER_OPTIONS.map(([value, label]) => {
                               const selected = genderDraft === value || (value === 'trans' && genderDraft === 'other');
+                              const dotColor =
+                                value === 'male'
+                                  ? 'bg-sky-400'
+                                  : value === 'female'
+                                    ? 'bg-pink-400'
+                                    : 'bg-violet-400';
                               return (
                                 <button
                                   key={value}
                                   type="button"
                                   aria-pressed={selected}
                                   data-selected={selected}
+                                  data-gender={value}
                                   onClick={() => onGenderDraftChange(current => (current === value ? '' : value))}
-                                  className={`profile-gender-btn h-9 rounded-md border text-[11px] font-medium transition-colors ${
-                                    selected
-                                      ? 'border-[var(--accent)] bg-[var(--accent-soft-2)] text-[var(--accent-text)]'
-                                      : 'border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-secondary)] hover:border-[var(--accent-border)]'
-                                  }`}
+                                  className="profile-gender-btn inline-flex h-9 items-center justify-center gap-1 rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[11px] font-semibold text-[var(--text-secondary)] transition-colors"
                                 >
-                                  {label}
+                                  <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
+                                  <span>{label}</span>
                                 </button>
                               );
                             })}
@@ -783,13 +789,13 @@ export default function ProfileModal({
                     </section>
                     )}
 
-                    <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
+                    <section className="space-y-2 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3">
                       <div className="flex items-center justify-between gap-3">
                         <p className="profile-card-kicker">Member details</p>
                         <span className="text-[9px] font-medium text-[var(--text-muted)]">Profile record</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-2.5">
                           <div className="flex items-center justify-between">
                             <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">Gender</p>
                             <span
@@ -808,20 +814,20 @@ export default function ProfileModal({
                           </p>
                         </div>
 
-                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3">
+                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-2.5">
                           <div className="flex items-center justify-between">
                             <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">Age</p>
                           </div>
-                          <p className="mt-1.5 text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+                          <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--text-primary)]">
                             {typeof profileDetails.age === 'number' ? `${profileDetails.age} yrs` : 'Hidden'}
                           </p>
                         </div>
 
-                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3">
+                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-2.5">
                           <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
                             <Cake className="h-3 w-3" /> Birthday
                           </div>
-                          <p className="mt-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
                             {profileDetails.dateOfBirth
                               ? new Date(profileDetails.dateOfBirth).toLocaleDateString(undefined, {
                                   month: 'short',
@@ -839,11 +845,11 @@ export default function ProfileModal({
                           </p>
                         </div>
 
-                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-3">
+                        <div className="profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] p-2.5">
                           <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
                             <Calendar className="h-3 w-3" /> Member since
                           </div>
-                          <p className="mt-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
                             {profileDetails.createdAt
                               ? new Date(profileDetails.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
                               : '—'}

@@ -4395,10 +4395,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               activeAudioId={activeAudioId}
               radioActive={Boolean(radioByContext[`room:${activeWorkspaceRoom.id}`])}
               onToggleRadio={() => toggleRadioForContext(`room:${activeWorkspaceRoom.id}`)}
-              onAnswerIcebreaker={prompt => {
-                setDraft(`"${prompt}" — `);
-                composerRef.current?.focus();
-              }}
               reactionsByMessageId={reactionsByMessageId}
               onToggleReaction={toggleMessageReaction}
               messageListRef={selectedContact ? undefined : messageListRef}

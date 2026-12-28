@@ -61,7 +61,7 @@ export default function ProfileImagePicker({ username, value, onChange, showPrev
   }, []);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={inputId} className="block text-[11px] font-medium text-[var(--text-secondary)]">
           Profile avatar <span className="text-[var(--text-muted)]">(optional)</span>
@@ -163,12 +163,6 @@ export default function ProfileImagePicker({ username, value, onChange, showPrev
           />
         </div>
       </div>
-
-      <p className="text-[10px] leading-4 text-[var(--text-muted)]">
-        {pfps.length > 0
-          ? 'Pick an avatar above or paste an image URL. Cropped neatly to 1:1.'
-          : 'Images are cropped to a neat 1:1 avatar. You can edit it later.'}
-      </p>
     </div>
   );
 }

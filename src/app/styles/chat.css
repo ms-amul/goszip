@@ -408,6 +408,10 @@ html[data-theme="light"] .badge-moderator { background-color: #FFE6E9 !important
   --profile-card-fill: rgba(23, 27, 36, 0.32);
   --profile-tile-fill: rgba(32, 37, 50, 0.38);
   --profile-surface-border: rgb(255 255 255 / 16%);
+  --text-primary: #FFFFFF;
+  --text-secondary: #E2E8F0;
+  --text-muted: #CBD5E1;
+  --accent-text: #93C5FD;
   animation: panel-in 210ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   background: var(--profile-modal-base);
   overflow-x: clip;
@@ -419,6 +423,52 @@ html[data-theme="light"] .profile-panel {
   --profile-card-fill: rgba(255, 255, 255, 0.48);
   --profile-tile-fill: rgba(255, 255, 255, 0.58);
   --profile-surface-border: rgb(25 25 25 / 12%);
+  --text-primary: #0F172A;
+  --text-secondary: #1E293B;
+  --text-muted: #334155;
+  --accent-text: #C2410C;
+}
+.profile-bio-text {
+  color: #E2E8F0;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+}
+html[data-theme="light"] .profile-bio-text {
+  color: #9A3412;
+  text-shadow: 0 1px 1px rgb(255 255 255 / 45%);
+}
+.profile-gender-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+.profile-gender-btn[data-gender="male"][data-selected="true"] {
+  border-color: rgb(56 189 248 / 70%);
+  background: rgb(14 165 233 / 22%);
+  color: #7DD3FC;
+}
+.profile-gender-btn[data-gender="female"][data-selected="true"] {
+  border-color: rgb(244 114 182 / 70%);
+  background: rgb(236 72 153 / 22%);
+  color: #F9A8D4;
+}
+.profile-gender-btn[data-gender="trans"][data-selected="true"] {
+  border-color: rgb(167 139 250 / 70%);
+  background: rgb(139 92 246 / 22%);
+  color: #C4B5FD;
+}
+html[data-theme="light"] .profile-gender-btn[data-gender="male"][data-selected="true"] {
+  border-color: rgb(2 132 199 / 60%);
+  background: rgb(14 165 233 / 16%);
+  color: #0369A1;
+}
+html[data-theme="light"] .profile-gender-btn[data-gender="female"][data-selected="true"] {
+  border-color: rgb(219 39 119 / 60%);
+  background: rgb(236 72 153 / 16%);
+  color: #BE185D;
+}
+html[data-theme="light"] .profile-gender-btn[data-gender="trans"][data-selected="true"] {
+  border-color: rgb(124 58 237 / 60%);
+  background: rgb(139 92 246 / 16%);
+  color: #6D28D9;
 }
 .profile-modal-ambient-glow {
   position: absolute;
@@ -496,9 +546,13 @@ html[data-theme="light"] .profile-panel {
   overflow-x: clip;
   border-top: 1px solid var(--profile-sheet-border);
   border-radius: 18px 18px 0 0;
-  padding-top: 16px;
+  padding-top: 12px;
   background: var(--profile-glass-sheet);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 18%);
+}
+html[data-theme="light"] .profile-detail-stack {
+  text-shadow: 0 1px 1px rgb(255 255 255 / 35%);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .profile-detail-stack {

@@ -1,12 +1,11 @@
 'use client';
 
-import { useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { type ReactNode, type RefObject } from 'react';
 import dynamic from 'next/dynamic';
-import { Cake, Menu, MessageCircle, Radio, Sparkles, X } from 'lucide-react';
+import { Cake, Menu, MessageCircle, Radio } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import SmartImage from '@/app/components/SmartImage';
 import { hasAdminAccess } from '@/lib/badges';
-import { dismissIcebreaker, getDailyIcebreaker, isIcebreakerDismissed } from '@/lib/chatClientExtras';
 import type { ReplyQuote } from '@/lib/reply';
 import type { SidebarWeatherPreset } from '@/lib/siteTheme';
 import { MessageThreadSkeleton } from './ChatSkeletons';
@@ -32,7 +31,6 @@ interface RoomWorkspaceProps {
   activeAudioId: string | null;
   radioActive?: boolean;
   onToggleRadio?: () => void;
-  onAnswerIcebreaker?: (prompt: string) => void;
   reactionsByMessageId?: Record<string, Record<string, string[]>>;
   onToggleReaction?: (messageId: string, emoji: string) => void;
   messageListRef?: RefObject<HTMLDivElement | null>;
@@ -77,7 +75,6 @@ export default function RoomWorkspace({
   activeAudioId,
   radioActive = false,
   onToggleRadio,
-  onAnswerIcebreaker,
   reactionsByMessageId,
   onToggleReaction,
   messageListRef,
@@ -104,9 +101,6 @@ export default function RoomWorkspace({
   hasNotifications = false,
   composer,
 }: RoomWorkspaceProps) {
-  const icebreaker = useMemo(() => getDailyIcebreaker(), []);
-  const [icebreakerDismissed, setIcebreakerDismissed] = useState(() => isIcebreakerDismissed(icebreaker.dateKey));
-
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" aria-hidden={hasOverlayChat}>
       {chatBackground && (
@@ -293,48 +287,6 @@ export default function RoomWorkspace({
                       ))}
                   </div>
                 )}
-              </section>
-            )}
-
-            {selectedRoom.isDefault && !icebreakerDismissed && (
-              <section className="ios-glass-tile mb-4 rounded-2xl border-[var(--glass-border)] p-3.5 text-left">
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <span className="gz-accent-soft mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl border">
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
-                        Daily Icebreaker
-                      </p>
-                      <p className="mt-0.5 text-xs font-medium leading-snug text-[var(--text-primary)]">
-                        {icebreaker.prompt}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {onAnswerIcebreaker && (
-                      <button
-                        type="button"
-                        onClick={() => onAnswerIcebreaker(icebreaker.prompt)}
-                        className="gz-accent-pill rounded-lg px-2.5 py-1 text-[10px] font-semibold"
-                      >
-                        Answer
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dismissIcebreaker(icebreaker.dateKey);
-                        setIcebreakerDismissed(true);
-                      }}
-                      aria-label="Dismiss daily icebreaker"
-                      className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
               </section>
             )}
 
