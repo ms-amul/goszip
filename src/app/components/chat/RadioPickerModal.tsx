@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Disc3, Link2, Music2, Play, Radio, Sparkles } from 'lucide-react';
+import { Link2, Music2, Play, Radio, Sparkles } from 'lucide-react';
 import UserAvatar from '@/app/components/UserAvatar';
 import GlassDrawer from './GlassDrawer';
 import {
@@ -96,19 +96,38 @@ export default function RadioPickerModal({
 }: RadioPickerModalProps) {
   const [tab, setTab] = useState<'curated' | 'custom'>('curated');
   const [mood, setMood] = useState<RadioMood>('all');
-  const [language, setLanguage] = useState<RadioLanguage>('hindi');
+  const [language, setLanguage] = useState<RadioLanguage>('all');
   const [customUrl, setCustomUrl] = useState('');
   const [customError, setCustomError] = useState('');
   const [myExtracted, setMyExtracted] = useState<string | null>(null);
   const [partnerExtracted, setPartnerExtracted] = useState<string | null>(null);
 
+  const allPersonalPlaylists = useMemo(() => getPlaylistsForContext('personal'), []);
+
+  const availableMoods = useMemo(() => {
+    const present = new Set<string>();
+    for (const pl of allPersonalPlaylists) {
+      for (const m of pl.moods) present.add(m.toLowerCase());
+    }
+    return MUSIC_MOOD_OPTIONS.filter(opt => present.has(opt.id.toLowerCase()));
+  }, [allPersonalPlaylists]);
+
+  const availableLanguages = useMemo(() => {
+    const present = new Set<string>();
+    for (const pl of allPersonalPlaylists) {
+      for (const l of pl.language) present.add(l.toLowerCase());
+    }
+    return MUSIC_LANGUAGE_OPTIONS.filter(lang => present.has(lang.toLowerCase()));
+  }, [allPersonalPlaylists]);
+
   const matchingPlaylists = useMemo(
     () =>
-      getPlaylistsForContext('personal', {
-        mood: mood === 'all' ? undefined : mood,
-        language: language === 'all' ? undefined : language,
+      allPersonalPlaylists.filter(pl => {
+        if (mood !== 'all' && !pl.moods.some(m => m.toLowerCase() === mood)) return false;
+        if (language !== 'all' && !pl.language.some(l => l.toLowerCase() === language)) return false;
+        return true;
       }),
-    [language, mood]
+    [allPersonalPlaylists, language, mood]
   );
 
   const partnerName = partnerUser?.username;
@@ -233,27 +252,27 @@ export default function RadioPickerModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+        <form onSubmit={handleSubmit} className="space-y-3 pt-0.5">
           {tab === 'curated' ? (
             <>
               <div>
-                <span className="mb-2 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                   Mood
                 </span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   <button
                     type="button"
                     aria-pressed={mood === 'all'}
                     onClick={() => setMood('all')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                       mood === 'all'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                         : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    All Moods
+                    All
                   </button>
-                  {MUSIC_MOOD_OPTIONS.map(opt => {
+                  {availableMoods.map(opt => {
                     const active = mood === opt.id;
                     return (
                       <button
@@ -261,13 +280,13 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setMood(opt.id as RadioMood)}
-                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                           active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        {opt.emoji} {opt.label}
+                        {opt.label}
                       </button>
                     );
                   })}
@@ -275,23 +294,23 @@ export default function RadioPickerModal({
               </div>
 
               <div>
-                <span className="mb-2 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                   Language
                 </span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   <button
                     type="button"
                     aria-pressed={language === 'all'}
                     onClick={() => setLanguage('all')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                       language === 'all'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                         : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     All
                   </button>
-                  {MUSIC_LANGUAGE_OPTIONS.map(lang => {
+                  {availableLanguages.map(lang => {
                     const val = lang.toLowerCase() as RadioLanguage;
                     const active = language === val;
                     return (
@@ -300,9 +319,9 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setLanguage(val)}
-                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-transform active:scale-95 ${
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                           active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
@@ -314,17 +333,17 @@ export default function RadioPickerModal({
               </div>
 
               <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                     Playlists ({matchingPlaylists.length})
                   </span>
                 </div>
                 {matchingPlaylists.length === 0 ? (
-                  <div className="rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 py-3 text-center text-xs text-[var(--text-secondary)]">
-                    No playlists match that mood &amp; language. Try &ldquo;All Moods&rdquo; or another language.
+                  <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-2.5 text-center text-[11px] text-[var(--text-secondary)]">
+                    No playlists match those filters.
                   </div>
                 ) : (
-                  <div className="grid max-h-40 gap-1.5 overflow-y-auto pr-0.5">
+                  <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
                     {matchingPlaylists.map(pl => (
                       <button
                         key={pl.id}
@@ -333,31 +352,23 @@ export default function RadioPickerModal({
                           if (onStartPlaylist) onStartPlaylist(pl.id);
                           else onStartCurated(mood, language);
                         }}
-                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-2 text-left transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
+                        className="group flex items-center justify-between gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 py-1.5 text-left transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.98]"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{pl.name}</p>
-                          <p className="truncate text-[10px] text-[var(--text-secondary)]">
-                            {pl.language.join(' · ')} · {pl.youtubePlaylistId ? 'Live YouTube Playlist' : `${pl.tracks.length} tracks`}
+                          <p className="truncate text-[11.5px] font-semibold leading-tight text-[var(--text-primary)]">
+                            {pl.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-[10px] leading-tight text-[var(--text-secondary)]">
+                            {pl.language[0]}
                           </p>
                         </div>
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)]">
-                          <Play className="h-3 w-3 fill-current" />
+                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)]">
+                          <Play className="h-2.5 w-2.5 fill-current" />
                         </span>
                       </button>
                     ))}
                   </div>
                 )}
-              </div>
-
-              <div className="flex items-center justify-between rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)]">
-                <span className="flex items-center gap-2">
-                  <Disc3 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                  <span>Audio-only · Auto-shuffled</span>
-                </span>
-                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
-                  Continuous ∞
-                </span>
               </div>
             </>
           ) : (
