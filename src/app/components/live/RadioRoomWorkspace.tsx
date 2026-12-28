@@ -459,20 +459,13 @@ export default function RadioRoomWorkspace({
                   if (!st?.playing || !playerRef.current) return;
                   const yt = ev.target as unknown as {
                     getCurrentTime?: () => number;
-                    setPlaybackRate?: (r: number) => void;
                   };
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
                   const actualSec = yt.getCurrentTime?.();
-                  if (typeof actualSec !== 'number') return;
-                  const drift = actualSec - expectedSec;
-                  if (Math.abs(drift) > 0.3) {
-                    ev.target.seekTo?.(expectedSec + 0.14, true);
-                  } else if (Math.abs(drift) > 0.04 && yt.setPlaybackRate) {
-                    yt.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
-                    const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
-                    window.setTimeout(() => yt.setPlaybackRate?.(1), catchupMs);
+                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.75) {
+                    ev.target.seekTo?.(expectedSec + 0.15, true);
                   }
-                }, 200);
+                }, 300);
               }
             },
           },
@@ -543,7 +536,7 @@ export default function RadioRoomWorkspace({
       }
       if (playerRef.current) {
         const actual = (playerRef.current as unknown as { getCurrentTime?: () => number }).getCurrentTime?.();
-        if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.35) {
+        if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 1.2) {
           playerRef.current.seekTo?.(liveSec, true);
         }
         playerRef.current.playVideo?.();
@@ -552,7 +545,6 @@ export default function RadioRoomWorkspace({
 
     document.addEventListener('visibilitychange', resyncOnReturn);
     window.addEventListener('pageshow', resyncOnReturn);
-    window.addEventListener('focus', resyncOnReturn);
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
@@ -582,7 +574,6 @@ export default function RadioRoomWorkspace({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
-      window.removeEventListener('focus', resyncOnReturn);
     };
   }, [currentTrack, handleSkip, handleTogglePlay, radioState]);
 

@@ -66,6 +66,7 @@ export default function ChatRadioBar({
   const stateRef = useRef(state);
   const mutedRef = useRef(muted);
   const onEndedRef = useRef(onEnded);
+  const needsInitialSyncRef = useRef(true);
 
   useEffect(() => {
     stateRef.current = state;
@@ -218,22 +219,18 @@ export default function ChatRadioBar({
               if (ev.data === 0) onEndedRef.current();
               if (ev.data === 1) {
                 setAutoplayBlocked(false);
-                // Post-buffer phase lock so multiple devices in the same room hit the exact beat
+                if (!needsInitialSyncRef.current) return;
+                needsInitialSyncRef.current = false;
+                // Single startup phase lock after initial buffer (never re-triggers on subsequent PLAYING events)
                 window.setTimeout(() => {
                   const st = stateRef.current;
                   if (!st.playing || st.playlistId || !playerRef.current) return;
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
                   const actualSec = ev.target.getCurrentTime?.();
-                  if (typeof actualSec !== 'number') return;
-                  const drift = actualSec - expectedSec;
-                  if (Math.abs(drift) > 0.3) {
-                    ev.target.seekTo?.(expectedSec + 0.14, true);
-                  } else if (Math.abs(drift) > 0.04 && ev.target.setPlaybackRate) {
-                    ev.target.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
-                    const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
-                    window.setTimeout(() => ev.target.setPlaybackRate?.(1), catchupMs);
+                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.75) {
+                    ev.target.seekTo?.(expectedSec + 0.15, true);
                   }
-                }, 200);
+                }, 300);
               }
             },
             onError: () => {
@@ -247,6 +244,7 @@ export default function ChatRadioBar({
 
       if (lastKeyRef.current !== applyKey) {
         lastKeyRef.current = applyKey;
+        needsInitialSyncRef.current = true;
         if (state.playing) {
           if (mutedRef.current) playerRef.current.mute?.();
           else playerRef.current.unMute?.();
@@ -328,15 +326,17 @@ export default function ChatRadioBar({
       if (playerRef.current) {
         if (!st.playlistId) {
           const actual = playerRef.current.getCurrentTime?.();
-          if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.35) {
+          if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 1.2) {
             playerRef.current.seekTo?.(liveSec, true);
           }
         }
-        playerRef.current.playVideo?.();
+        if (playerRef.current.getPlayerState?.() !== 1) {
+          playerRef.current.playVideo?.();
+        }
       }
     };
 
-    let rateResetTimer: number | null = null;
+    // Only correct genuine drift (> 1.8s) every 8s so normal playback never stutters or cuts
     const driftTimer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
       const st = stateRef.current;
@@ -345,21 +345,13 @@ export default function ChatRadioBar({
       if (pState !== 1) return;
       const liveSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
       const actual = playerRef.current.getCurrentTime?.();
-      if (typeof actual !== 'number') return;
-      const drift = actual - liveSec;
-      if (Math.abs(drift) > 0.3) {
-        playerRef.current.seekTo?.(liveSec + 0.14, true);
-      } else if (Math.abs(drift) > 0.04 && playerRef.current.setPlaybackRate) {
-        playerRef.current.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
-        if (rateResetTimer) window.clearTimeout(rateResetTimer);
-        const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
-        rateResetTimer = window.setTimeout(() => playerRef.current?.setPlaybackRate?.(1), catchupMs);
+      if (typeof actual === 'number' && Math.abs(actual - liveSec) > 1.8) {
+        playerRef.current.seekTo?.(liveSec + 0.15, true);
       }
-    }, 1000);
+    }, 8000);
 
     document.addEventListener('visibilitychange', resyncOnReturn);
     window.addEventListener('pageshow', resyncOnReturn);
-    window.addEventListener('focus', resyncOnReturn);
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
@@ -391,10 +383,8 @@ export default function ChatRadioBar({
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
       window.clearInterval(driftTimer);
-      if (rateResetTimer) window.clearTimeout(rateResetTimer);
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
-      window.removeEventListener('focus', resyncOnReturn);
     };
   }, [currentTrack, state.pausedAtSec, state.playing, state.startedAt]);
 
