@@ -15,6 +15,7 @@ const profileSchema = z.object({
   profileImage: profileImageSchema.optional(),
   gender: genderSchema.optional(),
   status: statusSchema.optional(),
+  bio: z.string().trim().max(140, 'Bio must be 140 characters or fewer.').optional(),
   dateOfBirth: z.union([dateOfBirthSchema, z.literal(''), z.null()]).optional(),
   autoReplyEnabled: z.boolean().optional(),
 });
@@ -24,14 +25,16 @@ export async function GET(request: NextRequest) {
     const current = await getRequestUser(request);
     if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await connectDB();
-    const user = await User.findById(current._id).select('username role profileImage gender status badges dateOfBirth autoReplyEnabled isGuest');
+    const user = await User.findById(current._id)
+      .select('username role profileImage gender status bio badges dateOfBirth autoReplyEnabled isGuest')
+      .lean();
     if (!user) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
     return NextResponse.json({
       success: true,
       profile: {
-        id: user._id.toString(), username: user.username, role: user.role,
+        id: String(user._id), username: user.username, role: user.role,
         isGuest: Boolean(user.isGuest),
-        profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', badges: user.badges || [],
+        profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', bio: user.bio || '', badges: user.badges || [],
         age: computeAge(user.dateOfBirth),
         dateOfBirth: dateOnly(user.dateOfBirth),
         autoReplyEnabled: Boolean(user.autoReplyEnabled),
@@ -65,26 +68,28 @@ export async function PATCH(request: NextRequest) {
     if (!isGuestAccount && parsed.data.profileImage !== undefined) updates.profileImage = parsed.data.profileImage;
     if (parsed.data.gender !== undefined) updates.gender = parsed.data.gender;
     if (parsed.data.status !== undefined) updates.status = parsed.data.status;
+    if (parsed.data.bio !== undefined) updates.bio = parsed.data.bio;
     if (!isGuestAccount && parsed.data.dateOfBirth !== undefined) {
       updates.dateOfBirth = parsed.data.dateOfBirth ? new Date(parsed.data.dateOfBirth + 'T00:00:00.000Z') : null;
     }
     if (parsed.data.autoReplyEnabled !== undefined) updates.autoReplyEnabled = parsed.data.autoReplyEnabled;
     await connectDB();
     const user = await User.findByIdAndUpdate(current._id, { $set: updates }, { new: true })
-      .select('username role profileImage gender status badges dateOfBirth autoReplyEnabled isGuest');
+      .select('username role profileImage gender status bio badges dateOfBirth autoReplyEnabled isGuest')
+      .lean();
     if (!user) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
     if (parsed.data.status !== undefined || parsed.data.username !== undefined || parsed.data.profileImage !== undefined || parsed.data.gender !== undefined) {
       invalidateRosterCache();
     }
     if (parsed.data.status !== undefined) {
-      broadcastUserStatus(user._id.toString(), user.status || 'free');
+      broadcastUserStatus(String(user._id), user.status || 'free');
     }
     return NextResponse.json({
       success: true,
       profile: {
-        id: user._id.toString(), username: user.username, role: user.role,
+        id: String(user._id), username: user.username, role: user.role,
         isGuest: Boolean(user.isGuest),
-        profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', badges: user.badges || [],
+        profileImage: user.profileImage || '', gender: user.gender || '', status: user.status || 'free', bio: user.bio || '', badges: user.badges || [],
         age: computeAge(user.dateOfBirth),
         dateOfBirth: dateOnly(user.dateOfBirth),
         autoReplyEnabled: Boolean(user.autoReplyEnabled),

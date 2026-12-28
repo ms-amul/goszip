@@ -37,7 +37,9 @@ async function authorize(request: NextRequest, roomId: string) {
   if (!current) return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   if (!mongoose.isValidObjectId(roomId)) return { response: NextResponse.json({ error: 'Invalid room.' }, { status: 400 }) };
   await connectDB();
-  const room = await ChatRoom.findOne({ _id: roomId, deletedAt: null }).select('_id members isStaff passwordHash passwordUpdatedAt passwordPasses');
+  const room = await ChatRoom.findOne({ _id: roomId, deletedAt: null })
+    .select('_id members isStaff slowModeSeconds passwordHash passwordUpdatedAt passwordPasses')
+    .lean();
   if (!room) return { response: NextResponse.json({ error: 'Room not found.' }, { status: 404 }) };
   if (!hasValidRoomPass(room, current._id.toString())) {
     return {
@@ -109,6 +111,27 @@ export async function POST(request: NextRequest, { params }: Context) {
   const parsed = messageSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Messages must be at most 2000 characters.' }, { status: 400 });
+  }
+
+  const slowModeSeconds = Number((access.room as { slowModeSeconds?: number }).slowModeSeconds) || 0;
+  if (slowModeSeconds > 0 && !hasAdminAccess(access.current)) {
+    const lastSent = await ChatRoomMessage.findOne({
+      roomId: access.room!._id,
+      senderId: access.current!._id,
+    })
+      .sort({ sentAt: -1 })
+      .select('sentAt')
+      .lean() as { sentAt?: Date } | null;
+    if (lastSent?.sentAt) {
+      const remainingMs = slowModeSeconds * 1000 - (Date.now() - new Date(lastSent.sentAt).getTime());
+      if (remainingMs > 0) {
+        const retryAfterSeconds = Math.ceil(remainingMs / 1000);
+        return NextResponse.json(
+          { error: `Slow mode active. Wait ${retryAfterSeconds}s before sending again.`, retryAfterSeconds },
+          { status: 429 }
+        );
+      }
+    }
   }
 
   const text = parsed.data.text || '';

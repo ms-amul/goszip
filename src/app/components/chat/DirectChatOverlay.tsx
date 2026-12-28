@@ -23,11 +23,15 @@ interface DirectChatOverlayProps {
   messages: ChatMessage[];
   historyLoading: boolean;
   activeTypers: string[];
+  recordingNames?: string[];
   messageError: string;
   selectedMessageId: string | null;
   replyTarget: ReplyQuote | null;
   deletingMessageId: string | null;
   activeAudioId: string | null;
+  reactionsByMessageId?: Record<string, Record<string, string[]>>;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  dmSeenAt?: string | null;
   messageListRef: RefObject<HTMLDivElement | null>;
   bottomRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
@@ -62,11 +66,15 @@ export default function DirectChatOverlay({
   messages,
   historyLoading,
   activeTypers,
+  recordingNames = [],
   messageError,
   selectedMessageId,
   replyTarget,
   deletingMessageId,
   activeAudioId,
+  reactionsByMessageId,
+  onToggleReaction,
+  dmSeenAt,
   messageListRef,
   bottomRef,
   onScroll,
@@ -93,6 +101,7 @@ export default function DirectChatOverlay({
 }: DirectChatOverlayProps) {
   const effectiveOnline = (isOnline || selectedContact.online === true) && selectedContact.status !== 'offline';
   const isDnd = effectiveOnline && selectedContact.status === 'dnd';
+
   return (
     <div
       key={selectedContact.id}
@@ -228,6 +237,9 @@ export default function DirectChatOverlay({
                   onPlayEffect={onPlayEffect}
                   onGameMove={onGameMove}
                   onAutoDeleteGame={onAutoDeleteGame}
+                  reactionsByMessageId={reactionsByMessageId}
+                  onToggleReaction={onToggleReaction}
+                  dmSeenAt={dmSeenAt}
                 />
                 <div ref={bottomRef} />
               </>
@@ -241,10 +253,10 @@ export default function DirectChatOverlay({
         </div>
       </div>
 
-      {activeTypers.length > 0 && (
+      {(activeTypers.length > 0 || recordingNames.length > 0) && (
         <div className="shrink-0 px-4 pb-1 sm:px-8">
           <div className="mx-auto max-w-3xl">
-            <TypingIndicator typers={activeTypers} />
+            <TypingIndicator typers={activeTypers} recordingNames={recordingNames} />
           </div>
         </div>
       )}

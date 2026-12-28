@@ -39,6 +39,7 @@ export interface ProfileDetails extends ChatroomUser {
     longitude?: string;
     organization?: string;
   };
+  bio?: string;
   autoReplyEnabled?: boolean;
 }
 
@@ -120,6 +121,7 @@ export interface ChatRoomInfo {
   scribbleStatus?: 'waiting' | 'playing' | 'ended';
   notificationsEnabled?: boolean;
   profanityFilterEnabled?: boolean;
+  slowModeSeconds?: number;
   staffMemberIds?: string[];
   canManage: boolean;
   bannerText: string;

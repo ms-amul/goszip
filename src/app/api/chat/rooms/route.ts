@@ -22,7 +22,8 @@ const createSchema = z.object({
   bannerText: z.string().trim().max(180).optional().default(''),
   bannerImageUrl: imageUrlSchema.optional().default(''),
   notificationsEnabled: z.boolean().optional().default(false),
-  profanityFilterEnabled: z.boolean().optional().default(false)
+  profanityFilterEnabled: z.boolean().optional().default(false),
+  slowModeSeconds: z.number().int().min(0).max(120).optional().default(0)
 }).superRefine((room, context) => {
   if (room.visibility === 'private' && room.password.length < 4) context.addIssue({ code: 'custom', path: ['password'], message: 'Private rooms need a password of at least 4 characters.' });
 });
@@ -41,6 +42,7 @@ interface SerializableRoom extends RoomPassLike {
   scribble?: { status?: 'waiting' | 'playing' | 'ended' };
   notificationsEnabled?: boolean;
   profanityFilterEnabled?: boolean;
+  slowModeSeconds?: number;
   bannerText?: string;
   bannerImageUrl?: string;
 }
@@ -59,6 +61,7 @@ function serializeRoom(room: SerializableRoom, userId: string, canManage: boolea
     ...(room.roomType === 'scribble' ? { scribbleStatus: room.scribble?.status || 'waiting' } : {}),
     notificationsEnabled: !room.isDefault && Boolean(room.notificationsEnabled),
     profanityFilterEnabled: Boolean(room.isDefault || room.profanityFilterEnabled),
+    slowModeSeconds: Number(room.slowModeSeconds) || 0,
     ...(canManage && room.isStaff ? { staffMemberIds: memberIds } : {}),
     canManage,
     bannerText: room.bannerText || '', bannerImageUrl: room.bannerImageUrl || ''
@@ -114,6 +117,7 @@ export async function POST(request: NextRequest) {
       icon: parsed.data.icon, bannerText: parsed.data.bannerText, bannerImageUrl: parsed.data.bannerImageUrl,
       notificationsEnabled: parsed.data.notificationsEnabled,
       profanityFilterEnabled: parsed.data.profanityFilterEnabled,
+      slowModeSeconds: parsed.data.slowModeSeconds,
       passwordHash,
       ...(passwordHash ? { passwordUpdatedAt: now, passwordPasses: [{ userId: adminId, grantedAt: now }] } : {}),
       invitedMembers: [], members: [adminId], createdBy: adminId,

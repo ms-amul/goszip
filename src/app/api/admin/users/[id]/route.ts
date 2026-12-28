@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await connectDB();
     const fullAccess = Boolean(getAdminForViewer(viewer));
     const liveBot = fullAccess ? await LiveBot.findOne({ userId: id }).select('_id').lean() : null;
-    const person = await User.findById(id).select('_id username role createdAt lastActive profileImage gender status badges dateOfBirth isGuest adminTweaked lastIpLocation +lastIp').lean() as {
+    const person = await User.findById(id).select('_id username role createdAt lastActive profileImage gender status bio badges dateOfBirth isGuest adminTweaked lastIpLocation +lastIp').lean() as {
       _id: mongoose.Types.ObjectId;
       username: string;
       role: 'user' | 'admin';
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       gender?: string;
       isGuest?: boolean;
       status?: 'free' | 'offline' | 'dnd';
+      bio?: string;
       badges?: string[];
       dateOfBirth?: Date | null;
       lastIp?: string;
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         id: person._id.toString(), username: person.username, role: person.role,
         ...(fullAccess ? { isGuest, isLiveBot: Boolean(liveBot), liveBotId: liveBot?._id.toString() || null } : {}),
         createdAt: person.createdAt, lastActive: person.lastActive,
-        profileImage: person.profileImage || '', gender: person.gender || '', status: person.status || 'free', badges: person.badges || [],
+        profileImage: person.profileImage || '', gender: person.gender || '', status: person.status || 'free', bio: person.bio || '', badges: person.badges || [],
         ...(fullAccess ? { age: computeAge(person.dateOfBirth), dateOfBirth: person.dateOfBirth || null } : {}),
         ip: effectiveIp,
         location: {

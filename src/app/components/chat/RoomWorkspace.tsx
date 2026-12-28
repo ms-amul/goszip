@@ -1,11 +1,12 @@
 'use client';
 
-import type { ReactNode, RefObject } from 'react';
+import { useMemo, useState, type ReactNode, type RefObject } from 'react';
 import dynamic from 'next/dynamic';
-import { Cake, Menu, MessageCircle } from 'lucide-react';
+import { Cake, Menu, MessageCircle, Radio, Sparkles, X } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import SmartImage from '@/app/components/SmartImage';
 import { hasAdminAccess } from '@/lib/badges';
+import { dismissIcebreaker, getDailyIcebreaker, isIcebreakerDismissed } from '@/lib/chatClientExtras';
 import type { ReplyQuote } from '@/lib/reply';
 import type { SidebarWeatherPreset } from '@/lib/siteTheme';
 import { MessageThreadSkeleton } from './ChatSkeletons';
@@ -23,11 +24,17 @@ interface RoomWorkspaceProps {
   upcomingBirthdays: Array<{ contact: Contact; next: Date; days: number }>;
   historyLoading: boolean;
   activeTypers: string[];
+  recordingNames?: string[];
   messageError: string;
   selectedMessageId: string | null;
   replyTarget: ReplyQuote | null;
   deletingMessageId: string | null;
   activeAudioId: string | null;
+  radioActive?: boolean;
+  onToggleRadio?: () => void;
+  onAnswerIcebreaker?: (prompt: string) => void;
+  reactionsByMessageId?: Record<string, Record<string, string[]>>;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
   messageListRef?: RefObject<HTMLDivElement | null>;
   bottomRef?: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
@@ -62,11 +69,17 @@ export default function RoomWorkspace({
   upcomingBirthdays,
   historyLoading,
   activeTypers,
+  recordingNames = [],
   messageError,
   selectedMessageId,
   replyTarget,
   deletingMessageId,
   activeAudioId,
+  radioActive = false,
+  onToggleRadio,
+  onAnswerIcebreaker,
+  reactionsByMessageId,
+  onToggleReaction,
   messageListRef,
   bottomRef,
   onScroll,
@@ -91,6 +104,9 @@ export default function RoomWorkspace({
   hasNotifications = false,
   composer,
 }: RoomWorkspaceProps) {
+  const icebreaker = useMemo(() => getDailyIcebreaker(), []);
+  const [icebreakerDismissed, setIcebreakerDismissed] = useState(() => isIcebreakerDismissed(icebreaker.dateKey));
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" aria-hidden={hasOverlayChat}>
       {chatBackground && (
@@ -146,7 +162,7 @@ export default function RoomWorkspace({
                       : activeTypers.length === 2
                         ? `${activeTypers[0]} & ${activeTypers[1]} are typing…`
                         : `${activeTypers[0]} & ${activeTypers.length - 1} others are typing…`
-                    : `${selectedRoom.onlineCount} online${selectedRoom.visibility === 'private' ? ' · Private room' : ''}`}
+                    : `${selectedRoom.onlineCount} online${selectedRoom.visibility === 'private' ? ' · Private room' : ''}${selectedRoom.slowModeSeconds ? ` · ${selectedRoom.slowModeSeconds}s slow` : ''}`}
                 </span>
               </span>
             </button>
@@ -169,14 +185,30 @@ export default function RoomWorkspace({
                       : activeTypers.length === 2
                         ? `${activeTypers[0]} & ${activeTypers[1]} are typing…`
                         : `${activeTypers[0]} & ${activeTypers.length - 1} others are typing…`
-                    : `${selectedRoom.onlineCount} online${selectedRoom.visibility === 'private' ? ' · Private room' : ''}`}
+                    : `${selectedRoom.onlineCount} online${selectedRoom.visibility === 'private' ? ' · Private room' : ''}${selectedRoom.slowModeSeconds ? ` · ${selectedRoom.slowModeSeconds}s slow` : ''}`}
                 </p>
               </div>
             </div>
           )}
         </div>
-        {(selectedRoom.isDefault || hasNotifications) && (
+        {(onToggleRadio || selectedRoom.isDefault || hasNotifications) && (
           <div className="ios-glass-pill pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-full p-1">
+            {onToggleRadio && (
+              <button
+                type="button"
+                onClick={onToggleRadio}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                  radioActive
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] ring-1 ring-[var(--accent-border)]'
+                    : 'text-[var(--gz-muted)] hover:bg-[var(--gz-accent-soft)] hover:text-[var(--gz-accent-3)]'
+                }`}
+                aria-label={radioActive ? 'Toggle Bollywood Radio' : 'Start Bollywood Radio'}
+                title="Bollywood Audio Radio"
+              >
+                <Radio className={`h-3.5 w-3.5 shrink-0 ${radioActive ? 'animate-pulse' : ''}`} />
+                <span className="hidden sm:inline">{radioActive ? 'Live' : 'Radio'}</span>
+              </button>
+            )}
             {selectedRoom.isDefault && (
               <button
                 type="button"
@@ -188,7 +220,7 @@ export default function RoomWorkspace({
                 <Cake className="h-3.5 w-3.5" />
               </button>
             )}
-            {hasNotifications && selectedRoom.isDefault && <span aria-hidden="true" className="h-4 w-px bg-[var(--gz-border)]" />}
+            {hasNotifications && (selectedRoom.isDefault || onToggleRadio) && <span aria-hidden="true" className="h-4 w-px bg-[var(--gz-border)]" />}
             {notificationBell}
           </div>
         )}
@@ -264,6 +296,48 @@ export default function RoomWorkspace({
               </section>
             )}
 
+            {selectedRoom.isDefault && !icebreakerDismissed && (
+              <section className="ios-glass-tile mb-4 rounded-2xl border-[var(--glass-border)] p-3.5 text-left">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="gz-accent-soft mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl border">
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                        Daily Icebreaker
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium leading-snug text-[var(--text-primary)]">
+                        {icebreaker.prompt}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {onAnswerIcebreaker && (
+                      <button
+                        type="button"
+                        onClick={() => onAnswerIcebreaker(icebreaker.prompt)}
+                        className="gz-accent-pill rounded-lg px-2.5 py-1 text-[10px] font-semibold"
+                      >
+                        Answer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dismissIcebreaker(icebreaker.dateKey);
+                        setIcebreakerDismissed(true);
+                      }}
+                      aria-label="Dismiss daily icebreaker"
+                      className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
             {!hasOverlayChat && historyLoading ? (
               <MessageThreadSkeleton />
             ) : messages.length === 0 ? (
@@ -299,6 +373,8 @@ export default function RoomWorkspace({
                   onActivateAudio={onActivateAudio}
                   onGameMove={onGameMove}
                   onAutoDeleteGame={onAutoDeleteGame}
+                  reactionsByMessageId={reactionsByMessageId}
+                  onToggleReaction={onToggleReaction}
                 />
                 {!hasOverlayChat && <div ref={bottomRef} />}
               </>
@@ -313,10 +389,10 @@ export default function RoomWorkspace({
         </div>
       </div>
 
-      {!hasOverlayChat && activeTypers.length > 0 && (
+      {!hasOverlayChat && (activeTypers.length > 0 || recordingNames.length > 0) && (
         <div className="shrink-0 px-4 pb-1 sm:px-8">
           <div className="mx-auto max-w-3xl">
-            <TypingIndicator typers={activeTypers} />
+            <TypingIndicator typers={activeTypers} recordingNames={recordingNames} />
           </div>
         </div>
       )}

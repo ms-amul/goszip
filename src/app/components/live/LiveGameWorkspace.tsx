@@ -4,9 +4,11 @@ import '@/app/styles/games.css';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { LoaderCircle, MessageSquare, RotateCcw, Send, Settings, Share2, Users } from 'lucide-react';
+import { LoaderCircle, MessageSquare, Radio, RotateCcw, Send, Settings, Share2, Users } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
+import type { ChatRadioState } from '@/app/components/chat/ChatRadioBar';
 import type { Contact } from '@/app/components/chat/types';
+import { buildShuffledRadioQueue } from '@/lib/radioPlaylist';
 import { bindAudioUnlockOnce } from '@/lib/soundEngine';
 import {
   UNO_PRESETS,
@@ -34,6 +36,7 @@ const LiveGameLobby = dynamic(() => import('./games/LiveGameLobby'), {
   loading: () => <LiveGameLoading label="Loading game lobby…" />,
 });
 const LiveGameToast = dynamic(() => import('./games/LiveGameToast'), { loading: () => null });
+const ChatRadioBar = dynamic(() => import('@/app/components/chat/ChatRadioBar'), { loading: () => null });
 const LiveFullUno = dynamic(() => import('./games/LiveFullUno'), {
   loading: () => <LiveGameLoading label="Loading UNO…" />,
 });
@@ -78,6 +81,7 @@ export default function LiveGameWorkspace({
   onShareRoom: () => void;
 }) {
   const [peers, setPeers] = useState<Array<{ userId: string; username: string }>>([]);
+  const [radioState, setRadioState] = useState<ChatRadioState | null>(null);
   const [hostUserId, setHostUserId] = useState<string>(user.id);
   const [unoConfig, setUnoConfig] = useState<UnoModeConfig>(() => UNO_PRESETS.classic);
   const [unoState, setUnoState] = useState<LiveUnoState | null>(null);
@@ -654,6 +658,32 @@ export default function LiveGameWorkspace({
             type="button"
             onClick={() => {
               setGearOpen(false);
+              if (radioState) {
+                setRadioState(null);
+              } else {
+                const now = Date.now();
+                setRadioState({
+                  queue: buildShuffledRadioQueue(),
+                  index: 0,
+                  playing: true,
+                  startedAt: now,
+                  pausedAtSec: 0,
+                  hostUsername: user.username,
+                  updatedAt: now,
+                });
+              }
+            }}
+            className={`ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs text-[var(--foreground)] ${
+              radioState ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
+            }`}
+          >
+            <Radio className={`h-4 w-4 text-fuchsia-400 ${radioState ? 'animate-pulse' : ''}`} />
+            {radioState ? 'Stop Bollywood Radio' : 'Play Bollywood Radio'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setGearOpen(false);
               onOpenInvite();
             }}
             className="ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-xs text-[var(--foreground)]"
@@ -693,6 +723,26 @@ export default function LiveGameWorkspace({
             Back to Chat
           </Link>
         </div>
+      )}
+
+      {radioState && (
+        <ChatRadioBar
+          headless
+          state={radioState}
+          onEnded={() => {
+            setRadioState(curr =>
+              curr && curr.queue.length
+                ? {
+                    ...curr,
+                    index: (curr.index + 1) % curr.queue.length,
+                    startedAt: Date.now(),
+                    updatedAt: Date.now(),
+                  }
+                : null
+            );
+          }}
+          onClose={() => setRadioState(null)}
+        />
       )}
 
       {/* Bottom Ephemeral Bubble Bar + Gear */}

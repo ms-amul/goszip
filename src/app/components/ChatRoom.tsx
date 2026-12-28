@@ -17,6 +17,13 @@ import { Menu, MessageCircle } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import { useThemePreference } from '@/app/components/ThemeProvider';
 import { hasAdminAccess, sortUsersByRank } from '@/lib/badges';
+import {
+  getChatDraft,
+  getMutedChatKeys,
+  parseSlashCommand,
+  setChatDraft,
+  toggleMutedChatKey,
+} from '@/lib/chatClientExtras';
 import type { ChatGameKind } from '@/lib/games';
 import { isGameFinished } from '@/lib/gameStatus';
 import {
@@ -37,11 +44,14 @@ import {
   writeCachedSiteTheme,
   type SiteThemeConfig,
 } from '@/lib/siteTheme';
+import { buildShuffledRadioQueue } from '@/lib/radioPlaylist';
+import type { ChatRadioState } from './chat/ChatRadioBar';
 import type { VoiceRecordingState } from './chat/ChatComposer';
 import type { YouTubePlayerControls } from './chat/FloatingYouTubePlayer';
 import { ChatShellSkeleton } from './chat/ChatSkeletons';
 
 const ChatComposer = dynamic(() => import('./chat/ChatComposer'), { loading: () => null });
+const ChatRadioBar = dynamic(() => import('./chat/ChatRadioBar'), { loading: () => null });
 const ChatSidebar = dynamic(() => import('./chat/ChatSidebar'), { loading: () => null });
 const NotificationBell = dynamic(() => import('./chat/NotificationBell'), { loading: () => null });
 const RoomWorkspace = dynamic(() => import('./chat/RoomWorkspace'), { loading: () => null });
@@ -190,6 +200,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [roomNotificationsDraft, setRoomNotificationsDraft] = useState(false);
   const [roomFilterDraft, setRoomFilterDraft] = useState(false);
   const [roomSettingsFilterDraft, setRoomSettingsFilterDraft] = useState(false);
+  const [roomSettingsSlowModeDraft, setRoomSettingsSlowModeDraft] = useState(0);
   const [profanityWarning, setProfanityWarning] = useState<string | null>(null);
   const [roomPassTarget, setRoomPassTarget] = useState<string | null>(null);
   const [roomPassDraft, setRoomPassDraft] = useState('');
@@ -240,6 +251,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [usernameDraft, setUsernameDraft] = useState('');
   const [genderDraft, setGenderDraft] = useState<UserGender | ''>('');
   const [statusDraft, setStatusDraft] = useState<UserStatus>('free');
+  const [bioDraft, setBioDraft] = useState('');
   const [birthDateDraft, setBirthDateDraft] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -251,11 +263,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [effectsMenuOpen, setEffectsMenuOpen] = useState(false);
   const [activeEffect, setActiveEffect] = useState<ActiveScreenEffect | null>(null);
   const effectTimerRef = useRef<number | null>(null);
-  const [typingPeers, setTypingPeers] = useState<Record<string, { username: string; expiresAt: number }>>({});
+  const [typingPeers, setTypingPeers] = useState<Record<string, { username: string; expiresAt: number; mode?: 'typing' | 'recording' }>>({});
   const typingPruneTimerRef = useRef<number | null>(null);
   const lastTypingSentAtRef = useRef(0);
   const typingIdleTimerRef = useRef<number | null>(null);
   const typingTargetRef = useRef<{ kind: 'dm' | 'room'; id: string } | null>(null);
+  const [reactionsByMessageId, setReactionsByMessageId] = useState<Record<string, Record<string, string[]>>>({});
+  const [dmSeenByPartner, setDmSeenByPartner] = useState<Record<string, string>>({});
+  const [mutedChatKeys, setMutedChatKeys] = useState<Set<string>>(() => getMutedChatKeys());
+  const mutedChatKeysRef = useRef(mutedChatKeys);
+  mutedChatKeysRef.current = mutedChatKeys;
+  const [radioByContext, setRadioByContext] = useState<Record<string, ChatRadioState>>({});
   const [draft, setDraft] = useState('');
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('connecting');
   const [socketIssue, setSocketIssue] = useState('');
@@ -395,16 +413,158 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const activeTypers = useMemo(() => {
     if (selectedId) {
       const entry = typingPeers[`dm:${selectedId}`];
-      return entry ? [entry.username] : [];
+      return entry && entry.mode !== 'recording' ? [entry.username] : [];
     }
     if (selectedRoom) {
       const prefix = `room:${selectedRoom.id}:`;
       return Object.entries(typingPeers)
-        .filter(([key]) => key.startsWith(prefix))
+        .filter(([key, value]) => key.startsWith(prefix) && value.mode !== 'recording')
         .map(([, value]) => value.username);
     }
     return [];
   }, [selectedId, selectedRoom, typingPeers]);
+
+  const activeRecordingNames = useMemo(() => {
+    if (selectedId) {
+      const entry = typingPeers[`dm:${selectedId}`];
+      return entry && entry.mode === 'recording' ? [entry.username] : [];
+    }
+    if (selectedRoom) {
+      const prefix = `room:${selectedRoom.id}:`;
+      return Object.entries(typingPeers)
+        .filter(([key, value]) => key.startsWith(prefix) && value.mode === 'recording')
+        .map(([, value]) => value.username);
+    }
+    return [];
+  }, [selectedId, selectedRoom, typingPeers]);
+
+  const activeDraftKey = useMemo(
+    () => (selectedId ? `dm:${selectedId}` : selectedRoom ? `room:${selectedRoom.id}` : ''),
+    [selectedId, selectedRoom]
+  );
+
+  useEffect(() => {
+    if (!activeDraftKey) return;
+    const saved = getChatDraft(activeDraftKey);
+    const timer = window.setTimeout(() => setDraft(saved), 0);
+    return () => window.clearTimeout(timer);
+  }, [activeDraftKey]);
+
+  const toggleChatMute = useCallback((chatKey: string) => {
+    if (!chatKey) return;
+    toggleMutedChatKey(chatKey);
+    setMutedChatKeys(getMutedChatKeys());
+  }, []);
+
+  const emitRadioState = useCallback(
+    (contextKey: string, nextState: ChatRadioState) => {
+      setRadioByContext(current => ({ ...current, [contextKey]: nextState }));
+      const socket = socketRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      if (contextKey.startsWith('dm:')) {
+        socket.send(
+          JSON.stringify({
+            type: 'chat:radio',
+            recipientId: contextKey.slice(3),
+            state: nextState,
+          })
+        );
+      } else if (contextKey.startsWith('room:')) {
+        socket.send(
+          JSON.stringify({
+            type: 'room:radio',
+            roomId: contextKey.slice(5),
+            state: nextState,
+          })
+        );
+      }
+    },
+    []
+  );
+
+  const toggleRadioForContext = useCallback(
+    (contextKey: string) => {
+      if (!contextKey || !user) return;
+      if (radioByContext[contextKey]) {
+        setRadioByContext(current => {
+          const next = { ...current };
+          delete next[contextKey];
+          return next;
+        });
+        return;
+      }
+      const now = Date.now();
+      emitRadioState(contextKey, {
+        queue: buildShuffledRadioQueue(),
+        index: 0,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+      });
+    },
+    [emitRadioState, radioByContext, user]
+  );
+
+  const nextRadioTrack = useCallback(
+    (contextKey: string) => {
+      const current = radioByContext[contextKey];
+      if (!current || !current.queue.length) return;
+      const now = Date.now();
+      const nextIndex = (current.index + 1) % current.queue.length;
+      emitRadioState(contextKey, {
+        ...current,
+        index: nextIndex,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        updatedAt: now,
+      });
+    },
+    [emitRadioState, radioByContext]
+  );
+
+  const toggleMessageReaction = useCallback(
+    (messageId: string, emoji: string) => {
+      if (!user?.id || !messageId) return;
+      const applyReaction = (uid: string) => {
+        setReactionsByMessageId(current => {
+          const msgMap = { ...(current[messageId] || {}) };
+          const list = msgMap[emoji] || [];
+          const exists = list.includes(uid);
+          const nextList = exists ? list.filter(id => id !== uid) : [...list, uid];
+          if (nextList.length === 0) delete msgMap[emoji];
+          else msgMap[emoji] = nextList;
+          return { ...current, [messageId]: msgMap };
+        });
+      };
+      applyReaction(user.id);
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        if (selectedIdRef.current) {
+          socket.send(
+            JSON.stringify({
+              type: 'chat:react',
+              recipientId: selectedIdRef.current,
+              messageId,
+              emoji,
+            })
+          );
+        } else if (activeRoomIdRef.current) {
+          socket.send(
+            JSON.stringify({
+              type: 'room:react',
+              roomId: activeRoomIdRef.current,
+              messageId,
+              emoji,
+            })
+          );
+        }
+      }
+    },
+    [user?.id]
+  );
 
   const typingUserIds = useMemo(() => {
     const ids = new Set<string>();
@@ -561,7 +721,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   }, []);
 
   const emitTyping = useCallback(
-    (hasContent: boolean) => {
+    (hasContent: boolean, mode: 'typing' | 'recording' = 'typing') => {
       if (!hasContent) {
         stopTyping();
         return;
@@ -581,12 +741,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       typingTargetRef.current = nextTarget;
       const now = Date.now();
       const socket = socketRef.current;
-      if (socket?.readyState === WebSocket.OPEN && (!typingIdleTimerRef.current || now - lastTypingSentAtRef.current >= 1800)) {
+      if (socket?.readyState === WebSocket.OPEN && (!typingIdleTimerRef.current || now - lastTypingSentAtRef.current >= 1800 || mode === 'recording')) {
         lastTypingSentAtRef.current = now;
         if (nextTarget.kind === 'dm') {
-          socket.send(JSON.stringify({ type: 'chat:typing', recipientId: nextTarget.id, isTyping: true }));
+          socket.send(JSON.stringify({ type: 'chat:typing', recipientId: nextTarget.id, isTyping: true, mode }));
         } else {
-          socket.send(JSON.stringify({ type: 'room:typing', roomId: nextTarget.id, isTyping: true }));
+          socket.send(JSON.stringify({ type: 'room:typing', roomId: nextTarget.id, isTyping: true, mode }));
         }
       }
       if (typingIdleTimerRef.current) window.clearTimeout(typingIdleTimerRef.current);
@@ -596,6 +756,26 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     },
     [stopTyping]
   );
+
+  useEffect(() => {
+    if (recordingState !== 'recording') return;
+    emitTyping(true, 'recording');
+    const timer = window.setInterval(() => {
+      emitTyping(true, 'recording');
+    }, 1800);
+    return () => {
+      window.clearInterval(timer);
+      stopTyping();
+    };
+  }, [emitTyping, recordingState, stopTyping]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'chat:read', partnerId: selectedId }));
+    }
+  }, [selectedId, activeMessages.length]);
 
   useEffect(
     () => () => {
@@ -1242,7 +1422,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
                 ? 'Started a game'
                 : 'New message');
       const isWindowFocused = typeof document !== 'undefined' && !document.hidden && document.hasFocus();
-      if (!alreadySeen && message.senderId !== user.id && (!isCurrentThread || !isWindowFocused) && notifPrefsRef.current.dm.enabled) {
+      if (!alreadySeen && message.senderId !== user.id && (!isCurrentThread || !isWindowFocused) && notifPrefsRef.current.dm.enabled && !mutedChatKeysRef.current.has(`dm:${peerId}`)) {
         const senderAvatar = contactsRef.current.find(c => c.id === message.senderId)?.profileImage;
         playNotificationSound(
           message.senderUsername,
@@ -1755,8 +1935,25 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             writeCachedSiteTheme(incoming);
           } else if (message.type === 'chat:unread') {
             handleUnread(message);
+          } else if (message.type === 'chat:radio' && typeof message.fromUserId === 'string' && message.state) {
+            const key = `dm:${message.fromUserId}`;
+            const incoming = message.state as ChatRadioState;
+            setRadioByContext(current => {
+              const prev = current[key];
+              if (prev && prev.updatedAt > incoming.updatedAt) return current;
+              return { ...current, [key]: incoming };
+            });
+          } else if (message.type === 'room:radio' && typeof message.roomId === 'string' && message.state) {
+            const key = `room:${message.roomId}`;
+            const incoming = message.state as ChatRadioState;
+            setRadioByContext(current => {
+              const prev = current[key];
+              if (prev && prev.updatedAt > incoming.updatedAt) return current;
+              return { ...current, [key]: incoming };
+            });
           } else if (message.type === 'chat:typing' && typeof message.userId === 'string') {
             const key = `dm:${message.userId}`;
+            const mode: 'typing' | 'recording' = message.mode === 'recording' ? 'recording' : 'typing';
             setTypingPeers(current => {
               if (!message.isTyping) {
                 if (!(key in current)) return current;
@@ -1766,12 +1963,35 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
               const next = {
                 ...current,
-                [key]: { username: String(message.username || 'Someone'), expiresAt: Date.now() + 4500 },
+                [key]: { username: String(message.username || 'Someone'), expiresAt: Date.now() + 4500, mode },
               };
               return next;
             });
+          } else if (message.type === 'chat:read' && typeof message.readerId === 'string') {
+            setDmSeenByPartner(current => ({
+              ...current,
+              [message.readerId]: String(message.seenAt || new Date().toISOString()),
+            }));
+          } else if (
+            (message.type === 'chat:react' || message.type === 'room:react') &&
+            typeof message.messageId === 'string' &&
+            typeof message.emoji === 'string' &&
+            typeof message.userId === 'string'
+          ) {
+            if (message.userId !== user.id) {
+              setReactionsByMessageId(current => {
+                const msgMap = { ...(current[message.messageId] || {}) };
+                const list = msgMap[message.emoji] || [];
+                const exists = list.includes(message.userId);
+                const nextList = exists ? list.filter(id => id !== message.userId) : [...list, message.userId];
+                if (nextList.length === 0) delete msgMap[message.emoji];
+                else msgMap[message.emoji] = nextList;
+                return { ...current, [message.messageId]: msgMap };
+              });
+            }
           } else if (message.type === 'room:typing' && typeof message.roomId === 'string' && typeof message.userId === 'string') {
             const key = `room:${message.roomId}:${message.userId}`;
+            const mode: 'typing' | 'recording' = message.mode === 'recording' ? 'recording' : 'typing';
             setTypingPeers(current => {
               if (!message.isTyping) {
                 if (!(key in current)) return current;
@@ -1781,7 +2001,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
               const next = {
                 ...current,
-                [key]: { username: String(message.username || 'Someone'), expiresAt: Date.now() + 4500 },
+                [key]: { username: String(message.username || 'Someone'), expiresAt: Date.now() + 4500, mode },
               };
               return next;
             });
@@ -2342,6 +2562,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     setRoomSettingsBannerImageDraft(room.bannerImageUrl);
     setRoomSettingsNotificationsDraft(!room.isDefault && Boolean(room.notificationsEnabled));
     setRoomSettingsFilterDraft(!room.isDefault && Boolean(room.profanityFilterEnabled));
+    setRoomSettingsSlowModeDraft(Number(room.slowModeSeconds) || 0);
     setRoomSettingsPasswordDraft('');
     setRoomSettingsMembersDraft(room.staffMemberIds || []);
     setRoomSettingsMemberSearch('');
@@ -2359,6 +2580,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         icon: roomSettingsIconDraft,
         bannerText: roomSettingsBannerTextDraft,
         bannerImageUrl: roomSettingsBannerImageDraft,
+        slowModeSeconds: roomSettingsSlowModeDraft,
       };
       if (!selectedRoom.isDefault) {
         payload.notificationsEnabled = roomSettingsNotificationsDraft;
@@ -2469,6 +2691,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       setUsernameDraft(details.username || '');
       setGenderDraft((details.gender as UserGender) || '');
       setStatusDraft(details.status || 'free');
+      setBioDraft(details.bio || '');
       setBirthDateDraft(details.dateOfBirth || '');
     } catch (error) {
       setProfileError(error instanceof Error ? error.message : 'Unable to load profile.');
@@ -2575,6 +2798,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           profileImage: profileImageDraft.trim(),
           gender: genderDraft,
           status: statusDraft,
+          bio: bioDraft.trim(),
           dateOfBirth: birthDateDraft || null,
           autoReplyEnabled: profileDetails?.autoReplyEnabled ?? false,
         }),
@@ -3015,8 +3239,36 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   }, [profanityFilterActive]);
 
   const sendMessageText = async (rawText: string) => {
-    const text = rawText.trim();
+    let text = rawText.trim();
     if (!text || !user || (!selectedContact && !selectedRoom)) return;
+    let forceAnon = false;
+    const slashCmd = parseSlashCommand(text, Boolean(!selectedContact));
+    if (slashCmd) {
+      if (slashCmd.kind === 'game') {
+        setDraft('');
+        if (activeDraftKey) setChatDraft(activeDraftKey, '');
+        await startChatGame(slashCmd.game);
+        return;
+      }
+      if (slashCmd.kind === 'effect') {
+        setDraft('');
+        if (activeDraftKey) setChatDraft(activeDraftKey, '');
+        await triggerScreenEffect(slashCmd.effect);
+        return;
+      }
+      if (slashCmd.kind === 'anon') {
+        if (!slashCmd.text) {
+          setAnonymousMode(current => !current);
+          setDraft('');
+          if (activeDraftKey) setChatDraft(activeDraftKey, '');
+          return;
+        }
+        forceAnon = true;
+        text = slashCmd.text;
+      } else if (slashCmd.kind === 'text') {
+        text = slashCmd.text;
+      }
+    }
     if (profanityFilterActive) {
       const checkFn = profanityCheckerRef.current || (await import('@/lib/profanityFilter')).checkProfanity;
       profanityCheckerRef.current = checkFn;
@@ -3032,7 +3284,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     const targetRoom = targetContact ? null : selectedRoom;
     const activeReply = replyTarget;
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const isAnonRoom = !targetContact && anonymousMode;
+    const isAnonRoom = !targetContact && (anonymousMode || forceAnon);
     const optimisticMessage: ChatMessage = {
       id: tempId,
       senderId: isAnonRoom ? 'anonymous' : user.id,
@@ -3049,6 +3301,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     stickToBottomRef.current = true;
     setMessageError('');
     setDraft('');
+    if (activeDraftKey) setChatDraft(activeDraftKey, '');
     setReplyTarget(null);
     if (targetContact) {
       setMessages(current => ({
@@ -3833,13 +4086,24 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       draft={draft}
       onDraftChange={next => {
         setDraft(next);
+        if (activeDraftKey) setChatDraft(activeDraftKey, next);
         if (profanityWarning) setProfanityWarning(null);
         emitTyping(Boolean(next.trim()));
       }}
       topBanner={
-        profanityFilterActive && profanityWarning ? (
-          <ProfanityBanner message={profanityWarning} onDismiss={() => setProfanityWarning(null)} />
-        ) : null
+        <>
+          {activeDraftKey && radioByContext[activeDraftKey] && (
+            <ChatRadioBar
+              state={radioByContext[activeDraftKey]}
+              subtitle={selectedContact ? `With ${selectedContact.username}` : selectedRoom?.name || 'Room'}
+              onEnded={() => nextRadioTrack(activeDraftKey)}
+              onClose={() => toggleRadioForContext(activeDraftKey)}
+            />
+          )}
+          {profanityFilterActive && profanityWarning ? (
+            <ProfanityBanner message={profanityWarning} onDismiss={() => setProfanityWarning(null)} />
+          ) : null}
+        </>
       }
       onSend={sendMessage}
       onComposerKeyDown={handleComposerKey}
@@ -3868,6 +4132,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       onOpenGamesModal={() => setGamesModalOpen(true)}
       onOpenDoodleModal={() => setDoodleModalOpen(true)}
       onStartWatchTogether={() => void startWatchTogether()}
+      onToggleRadio={() => toggleRadioForContext(activeDraftKey)}
+      radioActive={Boolean(activeDraftKey && radioByContext[activeDraftKey])}
       onSendLiveMedia={sendLiveMedia}
       recordingState={recordingState}
       recordingSeconds={recordingSeconds}
@@ -3992,11 +4258,20 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               upcomingBirthdays={upcomingBirthdays}
               historyLoading={!selectedRoom || historyLoading}
               activeTypers={activeTypers}
+              recordingNames={activeRecordingNames}
               messageError={messageError}
               selectedMessageId={selectedMessageId}
               replyTarget={replyTarget}
               deletingMessageId={deletingMessageId}
               activeAudioId={activeAudioId}
+              radioActive={Boolean(radioByContext[`room:${activeWorkspaceRoom.id}`])}
+              onToggleRadio={() => toggleRadioForContext(`room:${activeWorkspaceRoom.id}`)}
+              onAnswerIcebreaker={prompt => {
+                setDraft(`"${prompt}" — `);
+                composerRef.current?.focus();
+              }}
+              reactionsByMessageId={reactionsByMessageId}
+              onToggleReaction={toggleMessageReaction}
               messageListRef={selectedContact ? undefined : messageListRef}
               bottomRef={selectedContact ? undefined : bottomRef}
               onScroll={handleMessageListScroll}
@@ -4065,11 +4340,15 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             messages={activeMessages}
             historyLoading={historyLoading}
             activeTypers={activeTypers}
+            recordingNames={activeRecordingNames}
             messageError={messageError}
             selectedMessageId={selectedMessageId}
             replyTarget={replyTarget}
             deletingMessageId={deletingMessageId}
             activeAudioId={activeAudioId}
+            reactionsByMessageId={reactionsByMessageId}
+            onToggleReaction={toggleMessageReaction}
+            dmSeenAt={dmSeenByPartner[selectedContact.id] || null}
             messageListRef={messageListRef}
             bottomRef={bottomRef}
             onScroll={handleMessageListScroll}
@@ -4158,6 +4437,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           onNotificationsChange={setRoomSettingsNotificationsDraft}
           roomSettingsFilterDraft={roomSettingsFilterDraft}
           onFilterChange={setRoomSettingsFilterDraft}
+          roomSettingsSlowModeDraft={roomSettingsSlowModeDraft}
+          onSlowModeChange={setRoomSettingsSlowModeDraft}
           roomSettingsPasswordDraft={roomSettingsPasswordDraft}
           onPasswordChange={setRoomSettingsPasswordDraft}
           roomSettingsMembersDraft={roomSettingsMembersDraft}
@@ -4323,6 +4604,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           onGenderDraftChange={setGenderDraft}
           statusDraft={statusDraft}
           onStatusDraftChange={setStatusDraft}
+          bioDraft={bioDraft}
+          onBioDraftChange={setBioDraft}
           birthDateDraft={birthDateDraft}
           onBirthDateDraftChange={setBirthDateDraft}
           notifPermission={notifPermission}
@@ -4360,6 +4643,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }}
           onSaveProfile={saveProfile}
           onAutoReplyChange={enabled => void updateAutoReply(enabled)}
+          isMuted={mutedChatKeys.has(`dm:${profileTarget}`)}
+          onToggleMute={() => toggleChatMute(`dm:${profileTarget}`)}
           onClose={closeProfileModal}
         />
       )}

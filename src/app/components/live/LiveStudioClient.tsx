@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Mic,
   PenTool,
+  Radio,
   Rocket,
   Search,
   Send,
@@ -49,8 +50,11 @@ const LiveRoomWorkspace = dynamic(() => import('@/app/components/chat/LiveRoomWo
 const LiveGameWorkspace = dynamic(() => import('@/app/components/live/LiveGameWorkspace'), {
   loading: () => <InitialLoader label="Loading live game arena" />,
 });
+const RadioRoomWorkspace = dynamic(() => import('@/app/components/live/RadioRoomWorkspace'), {
+  loading: () => <InitialLoader label="Tuning Bollywood Radio" />,
+});
 
-export type LiveMode = 'watch' | 'video' | 'voice' | 'whiteboard' | 'uno' | 'ludo' | 'space' | 'snakes';
+export type LiveMode = 'radio' | 'watch' | 'video' | 'voice' | 'whiteboard' | 'uno' | 'ludo' | 'space' | 'snakes';
 
 const MODE_META: Record<
   LiveMode,
@@ -95,6 +99,14 @@ const MODE_META: Record<
     emblemClass: 'border-amber-500/30 bg-amber-500/12 text-amber-600 dark:text-amber-400',
     roomType: 'watch',
   },
+  radio: {
+    label: 'Bollywood Radio',
+    subtitle: 'Audio-only shuffled Bollywood hits · runs only while listeners are present',
+    tag: 'Audio Only',
+    icon: Radio,
+    emblemClass: 'border-fuchsia-500/30 bg-fuchsia-500/12 text-fuchsia-500 dark:text-fuchsia-400',
+    roomType: 'voice',
+  },
   whiteboard: {
     label: 'Whiteboard',
     subtitle: 'Collaborative touch & desktop canvas with zero saved history',
@@ -130,7 +142,7 @@ const MODE_META: Record<
 };
 
 const GAME_MODES: LiveMode[] = ['uno', 'ludo', 'space', 'snakes'];
-const SPACE_MODES: LiveMode[] = ['whiteboard', 'watch', 'video', 'voice'];
+const SPACE_MODES: LiveMode[] = ['radio', 'whiteboard', 'watch', 'video', 'voice'];
 
 function inferModeFromCode(roomCode?: string, fallback?: string | null): LiveMode {
   if (roomCode) {
@@ -138,12 +150,14 @@ function inferModeFromCode(roomCode?: string, fallback?: string | null): LiveMod
     if (roomCode.startsWith('l-')) return 'ludo';
     if (roomCode.startsWith('s-')) return 'space';
     if (roomCode.startsWith('k-')) return 'snakes';
+    if (roomCode.startsWith('r-')) return 'radio';
     if (roomCode.startsWith('w-')) return 'watch';
     if (roomCode.startsWith('v-')) return 'video';
     if (roomCode.startsWith('a-')) return 'voice';
     if (roomCode.startsWith('b-')) return 'whiteboard';
   }
   if (
+    fallback === 'radio' ||
     fallback === 'video' ||
     fallback === 'voice' ||
     fallback === 'whiteboard' ||
@@ -163,6 +177,7 @@ const MODE_PREFIX: Record<LiveMode, string> = {
   ludo: 'l',
   space: 's',
   snakes: 'k',
+  radio: 'r',
   watch: 'w',
   video: 'v',
   voice: 'a',
@@ -895,6 +910,17 @@ export default function LiveStudioClient({
               }}
             />
           </div>
+        ) : mode === 'radio' ? (
+          <RadioRoomWorkspace
+            roomCode={roomCode}
+            user={user}
+            contacts={contacts}
+            socket={socket}
+            token={token}
+            copiedLink={copiedLink}
+            onOpenInvite={() => setInviteOpen(open => !open)}
+            onShareRoom={() => void handleShareRoom()}
+          />
         ) : mode === 'uno' || mode === 'ludo' || mode === 'space' || mode === 'snakes' ? (
           <LiveGameWorkspace
             roomCode={roomCode}

@@ -2,7 +2,6 @@
 
 import { useEffect, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
-  ArrowUp,
   CirclePlay as Youtube,
   CornerUpLeft,
   Gamepad2,
@@ -13,6 +12,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Radio,
   Send,
   SendHorizontal,
   SkipBack,
@@ -61,6 +61,8 @@ interface ChatComposerProps {
   onOpenGamesModal: () => void;
   onOpenDoodleModal?: () => void;
   onStartWatchTogether?: () => void;
+  onToggleRadio?: () => void;
+  radioActive?: boolean;
   onSendLiveMedia: (file: File | undefined) => void;
   recordingState: VoiceRecordingState;
   recordingSeconds: number;
@@ -105,6 +107,8 @@ export default function ChatComposer({
   onOpenGamesModal,
   onOpenDoodleModal,
   onStartWatchTogether,
+  onToggleRadio,
+  radioActive = false,
   onSendLiveMedia,
   recordingState,
   recordingSeconds,
@@ -181,7 +185,7 @@ export default function ChatComposer({
   };
 
   return (
-    <div className="chat-footer-dock relative z-10 shrink-0 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:pb-2.5">
+    <div className="chat-footer-dock relative z-10 shrink-0 rounded-t-[16px] border-t border-[var(--glass-border)] px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:pb-2.5">
       <form onSubmit={onSend} className="mx-auto max-w-3xl">
         {topBanner}
         {replyTarget && (
@@ -249,10 +253,10 @@ export default function ChatComposer({
           </div>
         )}
 
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center">
           <div
-            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-center rounded-2xl p-1.5 transition-colors ${
-              draft.length > 0 && !shareMenuOpen ? 'gap-0' : 'gap-1.5'
+            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-center rounded-[13px] p-1 transition-colors ${
+              draft.length > 0 && !shareMenuOpen ? 'gap-0.5' : 'gap-1'
             } ${
               recordingState !== 'idle' ? 'recording-composer-active' : ''
             } ${!showEffects && anonymousMode ? 'composer-anonymous-lightning' : ''}`}
@@ -272,7 +276,7 @@ export default function ChatComposer({
                     disabled={disabled}
                     tabIndex={draft.length > 0 && !shareMenuOpen ? -1 : 0}
                     onClick={onToggleShareMenu}
-                    className="ios-glass-menu-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--gz-muted)] hover:text-[var(--gz-accent-3)] disabled:cursor-not-allowed disabled:opacity-35"
+                    className="composer-menu-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border disabled:cursor-not-allowed disabled:opacity-35"
                     aria-label="Share image, voice message, or YouTube video"
                     aria-expanded={shareMenuOpen}
                     aria-hidden={draft.length > 0 && !shareMenuOpen}
@@ -390,6 +394,29 @@ export default function ChatComposer({
                         </span>
                       </button>
                     )}
+                    {showEffects && onToggleRadio && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onToggleShareMenu();
+                          onToggleRadio();
+                        }}
+                        className={`ios-glass-menu-tile flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2.5 text-left text-xs text-[var(--text-primary)] ${
+                          radioActive ? 'border-[var(--accent)] bg-[var(--accent-soft-2)]' : ''
+                        }`}
+                      >
+                        <Radio className={`h-4 w-4 text-fuchsia-400 ${radioActive ? 'animate-pulse' : ''}`} />
+                        <span>
+                          <span className="block font-medium">
+                            {radioActive ? 'Radio playing' : 'Bollywood Radio'}
+                          </span>
+                          <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
+                            Synced audio-only hits
+                          </span>
+                        </span>
+                      </button>
+                    )}
                     {showEffects && onOpenDoodleModal && (
                       <button
                         type="button"
@@ -488,13 +515,31 @@ export default function ChatComposer({
                     ? disabledPlaceholder
                     : !showEffects && anonymousMode
                       ? 'Write an anonymous confession…'
-                      : 'Write a message…'
+                      : 'Message…'
                 }
                 rows={1}
                 maxLength={2000}
-                className="chat-composer-input h-8 min-h-[32px] max-h-28 flex-1 resize-none overflow-hidden bg-transparent px-2 py-1.5 text-base leading-5 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-[32px] sm:text-sm sm:leading-5"
+                className="chat-composer-input h-8 min-h-[32px] max-h-24 flex-1 resize-none overflow-hidden bg-transparent px-2 py-1.5 text-base leading-5 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-[32px] sm:text-sm sm:leading-5"
                 aria-label="Message"
               />
+              {(() => {
+                const canSend = !disabled && Boolean(draft.trim());
+                return (
+                  <button
+                    type="submit"
+                    onPointerDown={event => event.preventDefault()}
+                    disabled={!canSend}
+                    aria-label="Send message"
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 ${
+                      canSend
+                        ? 'ios-send-btn scale-100 shadow-md hover:brightness-110'
+                        : 'cursor-not-allowed bg-[var(--surface-secondary)] text-[var(--text-muted)] opacity-55'
+                    }`}
+                  >
+                    <SendHorizontal className={`h-4 w-4 fill-current transition-transform duration-200 ${canSend ? 'translate-x-0 scale-100' : '-translate-x-px scale-90'}`} />
+                  </button>
+                );
+              })()}
             </>
           ) : (
             <div className="flex min-h-[32px] min-w-0 flex-1 items-center gap-2 overflow-hidden pl-2" role="status" aria-live="polite">
@@ -550,34 +595,6 @@ export default function ChatComposer({
             </div>
           )}
           </div>
-
-          {recordingState === 'idle' && (() => {
-            const canSend = !disabled && Boolean(draft.trim());
-            return (
-              <button
-                type="submit"
-                onPointerDown={event => event.preventDefault()}
-                disabled={!canSend}
-                aria-label="Send message"
-                className="ios-send-btn grid h-12 w-12 shrink-0 place-items-center rounded-full shadow-md transition-[filter,opacity,box-shadow,transform] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <span className="relative grid h-[18px] w-[18px] place-items-center">
-                  <ArrowUp
-                    aria-hidden="true"
-                    className={`absolute h-[18px] w-[18px] transition-[opacity,transform] duration-200 ease-out ${
-                      canSend ? 'scale-50 -rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
-                    }`}
-                  />
-                  <SendHorizontal
-                    aria-hidden="true"
-                    className={`absolute h-[18px] w-[18px] transition-[opacity,transform] duration-200 ease-out ${
-                      canSend ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-12 opacity-0'
-                    }`}
-                  />
-                </span>
-              </button>
-            );
-          })()}
         </div>
 
         {((youtubePlayer && youtubePlayerMinimized) || minimizedContacts.length > 0) && (

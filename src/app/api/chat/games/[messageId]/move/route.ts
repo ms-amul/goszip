@@ -36,9 +36,9 @@ export async function POST(request: NextRequest, { params }: Context) {
       if (!msg || !msg.game) {
         return NextResponse.json({ error: 'Game not found.' }, { status: 404 });
       }
-      const room = await ChatRoom.findOne({ _id: msg.roomId, deletedAt: null }).select(
-        '_id members isStaff passwordHash passwordUpdatedAt passwordPasses'
-      );
+      const room = await ChatRoom.findOne({ _id: msg.roomId, deletedAt: null })
+        .select('_id members isStaff passwordHash passwordUpdatedAt passwordPasses')
+        .lean();
       if (!room || !hasValidRoomPass(room, actor.id)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }

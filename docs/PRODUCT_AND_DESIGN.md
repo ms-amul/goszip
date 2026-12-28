@@ -21,7 +21,16 @@
   - `+` menu launches lightweight interactive chat games (`Tic-Tac-Toe`, `Rock Paper Scissors`, `Roll a Die`, `Coin Flip`, `Checkers`, `Memory Match`, `Quick UNO`, `Blackjack`, `2 Truths 1 Lie`, `Reverse & Guess`, `Word Scramble`, `Quick Group Poll`), capped at 1 unfinished game per sender per conversation with instant finished-game cleanup. Reverse & Guess stores short DM voice clues in expiring media storage, plays reversed audio client-side, and lets the creator confirm the guess.
   - **Scribble** rooms (`roomType: 'scribble'`) lock entry while playing, stream batched strokes, support mobile `touch-action`, and render a live Scorecard.
 - **Standalone Live Studio (`/live` & `/live/[code]`)**:
-  - **Collaborative Whiteboard** (`wb:event`) and **Multiplayer Live Games** (`Full UNO (2–12P)`, `Ludo (2–4P)`, `Space Shuttle Duel`, `Snakes & Ladders`) run over Socket.io/WebSocket with **zero database message traces**.
+  - **Collaborative Whiteboard** (`wb:event`), **Bollywood Radio Room** (`r-` code, `RadioRoomWorkspace`), and **Multiplayer Live Games** (`Full UNO (2–12P)`, `Ludo (2–4P)`, `Space Shuttle Duel`, `Snakes & Ladders`) run over Socket.io/WebSocket + `/api/live/signal` with **zero database message traces**.
+  - **Bollywood Radio Room**: Audio-only synchronized playlist room (`src/lib/radioPlaylist.ts`) using a hidden `1×1` YouTube IFrame engine + `MediaSession` metadata; plays only while at least one listener is present in the room, lets the first user start shuffled Top Bollywood playback, syncs seek/skip/pause/reshuffle across listeners, and stops cleanly when everyone leaves.
+- **Zero-DB Socket & Client Features (`src/lib/chatClientExtras.ts`)**:
+  - **Live Emoji Reactions**: Quick-react bar (`❤️`, `😂`, `🔥`, `👀`, `👏`) relayed via `chat:react` / `room:react` WebSocket events with zero DB writes.
+  - **DM Read Receipts & Recording Mode**: `chat:read` WebSocket events display a `Seen` indicator on the latest outgoing DM bubble, while `chat:typing` / `room:typing` include `mode: 'typing' | 'recording'` so peers see *"is recording voice"*.
+  - **Per-Chat Drafts, Mute & In-Memory Search**: Unsent drafts (`goszip-drafts-v1`), per-chat notification muting (`goszip-muted-chats-v1`), and Lounge's deterministic Daily Icebreaker (`goszip-icebreaker-dismissed-v1`) persist locally in `localStorage`; `RoomWorkspace` and `DirectChatOverlay` filter loaded messages in memory without MongoDB `$regex` queries.
+  - **Slash Commands & Premium Link Cards**: `ChatComposer` parses `/shrug`, `/roll`, `/coin`, `/flip`, `/anon`, `/love`, `/celebrate`, and `/fire` client-side; shared same-origin links (`/live/...`, `/chat`, `/management`, `/api/cache/clear`) render as rich frosted invite cards (`MessageThread`).
+- **Profile Bio, Room Slow Mode & Lean Queries**:
+  - `User` supports an optional 140-character `bio` editable in `ProfileModal` and a single `adminTweaked` boolean (replacing redundant `adminIpOverride`/`adminIpLocation` fields) that skips live IP tracking when set by an admin.
+  - `ChatRoom` supports admin-configured `slowModeSeconds` (`0`–`120`s), enforced server-side on `POST /api/chat/rooms/[roomId]/messages` via lean `.select().lean()` queries.
   - Live Games use `LiveGameLobby` so joined players gather cleanly until the host triggers **Start Match**.
   - WebRTC **Watch Parties**, **Video Rooms**, and **Voice Rooms** display a TURN configuration badge (`Turn-required` notice) when TURN credentials are unavailable for cross-network relay.
 - **Owner Tracker Console (`/admin`)**:

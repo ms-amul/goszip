@@ -137,7 +137,7 @@ export async function GET(request: NextRequest) {
           await connectDB();
           if (payload.managedByAdminId) {
             const [admin, managedBot] = await Promise.all([
-              User.findById(payload.managedByAdminId).select('role badges'),
+              User.findById(payload.managedByAdminId).select('role badges').lean(),
               LiveBot.exists({ userId: payload.userId }),
             ]);
             if (!hasAdminAccess(admin) || !managedBot) {
@@ -739,11 +739,110 @@ export async function GET(request: NextRequest) {
         return;
       }
 
-      if (message.type === 'chat:typing' && typeof message.recipientId === 'string' && mongoose.isValidObjectId(message.recipientId)) {
-        const isTyping = Boolean(message.isTyping);
+      if (
+        message.type === 'chat:radio' &&
+        typeof message.recipientId === 'string' &&
+        mongoose.isValidObjectId(message.recipientId) &&
+        message.state &&
+        typeof message.state === 'object'
+      ) {
         for (const peer of localPeers.values()) {
           if (peer.userId === message.recipientId) {
-            send(peer.socket, { type: 'chat:typing', userId: user.id, username: user.username, isTyping });
+            send(peer.socket, {
+              type: 'chat:radio',
+              fromUserId: user.id,
+              state: message.state,
+            });
+          }
+        }
+        return;
+      }
+
+      if (
+        message.type === 'room:radio' &&
+        typeof message.roomId === 'string' &&
+        mongoose.isValidObjectId(message.roomId) &&
+        message.state &&
+        typeof message.state === 'object'
+      ) {
+        const peerSelf = localPeers.get(socketId);
+        if (!peerSelf || !peerSelf.joinedRooms.has(message.roomId)) return;
+        for (const [peerId, peer] of localPeers.entries()) {
+          if (peerId !== socketId && peer.joinedRooms.has(message.roomId)) {
+            send(peer.socket, {
+              type: 'room:radio',
+              roomId: message.roomId,
+              fromUserId: user.id,
+              state: message.state,
+            });
+          }
+        }
+        return;
+      }
+
+      if (message.type === 'chat:typing' && typeof message.recipientId === 'string' && mongoose.isValidObjectId(message.recipientId)) {
+        const isTyping = Boolean(message.isTyping);
+        const mode = message.mode === 'recording' ? 'recording' : 'typing';
+        for (const peer of localPeers.values()) {
+          if (peer.userId === message.recipientId) {
+            send(peer.socket, { type: 'chat:typing', userId: user.id, username: user.username, isTyping, mode });
+          }
+        }
+        return;
+      }
+
+      if (message.type === 'chat:read' && typeof message.partnerId === 'string' && mongoose.isValidObjectId(message.partnerId)) {
+        const seenAt = new Date().toISOString();
+        for (const peer of localPeers.values()) {
+          if (peer.userId === message.partnerId) {
+            send(peer.socket, { type: 'chat:read', readerId: user.id, seenAt });
+          }
+        }
+        return;
+      }
+
+      if (
+        message.type === 'chat:react' &&
+        typeof message.recipientId === 'string' &&
+        mongoose.isValidObjectId(message.recipientId) &&
+        typeof message.messageId === 'string' &&
+        typeof message.emoji === 'string' &&
+        ['❤️', '😂', '🔥', '👀', '👏'].includes(message.emoji)
+      ) {
+        for (const peer of localPeers.values()) {
+          if (peer.userId === message.recipientId || peer.userId === user.id) {
+            send(peer.socket, {
+              type: 'chat:react',
+              messageId: message.messageId,
+              emoji: message.emoji,
+              userId: user.id,
+              username: user.username,
+            });
+          }
+        }
+        return;
+      }
+
+      if (
+        message.type === 'room:react' &&
+        typeof message.roomId === 'string' &&
+        mongoose.isValidObjectId(message.roomId) &&
+        typeof message.messageId === 'string' &&
+        typeof message.emoji === 'string' &&
+        ['❤️', '😂', '🔥', '👀', '👏'].includes(message.emoji)
+      ) {
+        const peerSelf = localPeers.get(socketId);
+        if (!peerSelf || !peerSelf.joinedRooms.has(message.roomId)) return;
+        for (const peer of localPeers.values()) {
+          if (peer.joinedRooms.has(message.roomId)) {
+            send(peer.socket, {
+              type: 'room:react',
+              roomId: message.roomId,
+              messageId: message.messageId,
+              emoji: message.emoji,
+              userId: user.id,
+              username: user.username,
+            });
           }
         }
         return;
@@ -769,9 +868,10 @@ export async function GET(request: NextRequest) {
           }
         }
         const isTyping = Boolean(message.isTyping);
+        const mode = message.mode === 'recording' ? 'recording' : 'typing';
         for (const [peerId, peer] of localPeers.entries()) {
           if (peerId !== socketId && peer.joinedRooms.has(message.roomId)) {
-            send(peer.socket, { type: 'room:typing', roomId: message.roomId, userId: user.id, username: user.username, isTyping });
+            send(peer.socket, { type: 'room:typing', roomId: message.roomId, userId: user.id, username: user.username, isTyping, mode });
           }
         }
         return;

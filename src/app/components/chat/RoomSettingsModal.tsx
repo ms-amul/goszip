@@ -20,6 +20,8 @@ interface RoomSettingsModalProps {
   onNotificationsChange: (checked: boolean) => void;
   roomSettingsFilterDraft: boolean;
   onFilterChange: (checked: boolean) => void;
+  roomSettingsSlowModeDraft: number;
+  onSlowModeChange: (seconds: number) => void;
   roomSettingsPasswordDraft: string;
   onPasswordChange: (value: string) => void;
   roomSettingsMembersDraft: string[];
@@ -45,6 +47,8 @@ export default function RoomSettingsModal({
   onNotificationsChange,
   roomSettingsFilterDraft,
   onFilterChange,
+  roomSettingsSlowModeDraft,
+  onSlowModeChange,
   roomSettingsPasswordDraft,
   onPasswordChange,
   roomSettingsMembersDraft,
@@ -216,6 +220,27 @@ export default function RoomSettingsModal({
               </label>
             </>
           )}
+
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 text-xs text-[var(--text-primary)]">
+            <span>
+              <span className="block font-medium">Slow mode cooldown</span>
+              <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
+                Limit how often members can send messages
+              </span>
+            </span>
+            <select
+              aria-label="Slow mode cooldown"
+              value={roomSettingsSlowModeDraft}
+              onChange={event => onSlowModeChange(Number(event.target.value) || 0)}
+              className="gz-accent-ring h-9 rounded-lg border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-2.5 text-xs text-[var(--text-primary)] outline-none"
+            >
+              <option value={0}>Off</option>
+              <option value={5}>5s</option>
+              <option value={15}>15s</option>
+              <option value={30}>30s</option>
+              <option value={60}>60s</option>
+            </select>
+          </label>
 
           {!selectedRoom.isStaff && selectedRoom.visibility === 'private' && (
             <label className="block">

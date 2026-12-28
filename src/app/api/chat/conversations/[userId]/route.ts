@@ -44,7 +44,7 @@ async function getConversationAccess(request: NextRequest, peerId: string) {
   }
 
   await connectDB();
-  const peer = await User.findById(peerId).select('_id status username');
+  const peer = await User.findById(peerId).select('_id status username').lean();
   if (!peer) return { response: NextResponse.json({ error: 'User not found.' }, { status: 404 }) };
   return { currentUser, peer };
 }

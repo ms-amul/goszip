@@ -79,6 +79,8 @@ interface ProfileModalProps {
   onGenderDraftChange: (updater: (current: UserGender | '') => UserGender | '') => void;
   statusDraft: UserStatus;
   onStatusDraftChange: (value: UserStatus) => void;
+  bioDraft: string;
+  onBioDraftChange: (value: string) => void;
   birthDateDraft: string;
   onBirthDateDraftChange: (value: string) => void;
   notifPermission: 'default' | 'granted' | 'denied' | 'unsupported';
@@ -96,6 +98,8 @@ interface ProfileModalProps {
   impersonatingBot: boolean;
   onSaveProfile: (event: FormEvent<HTMLFormElement>) => void;
   onAutoReplyChange: (enabled: boolean) => void;
+  isMuted?: boolean;
+  onToggleMute?: () => void;
   onClose: () => void;
 }
 
@@ -113,6 +117,8 @@ export default function ProfileModal({
   onGenderDraftChange,
   statusDraft,
   onStatusDraftChange,
+  bioDraft,
+  onBioDraftChange,
   birthDateDraft,
   onBirthDateDraftChange,
   notifPermission,
@@ -130,6 +136,8 @@ export default function ProfileModal({
   impersonatingBot,
   onSaveProfile,
   onAutoReplyChange,
+  isMuted = false,
+  onToggleMute,
   onClose,
 }: ProfileModalProps) {
   const isOwn = profileTarget === user.id;
@@ -196,15 +204,40 @@ export default function ProfileModal({
             <div className="profile-modal-ambient-fade" />
           </div>
         )}
-        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-end px-3.5 py-3 sm:px-5">
+        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-1.5 px-3.5 py-3 sm:px-5">
+          {!isOwn && profileDetails && onToggleMute && (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={isMuted ? 'Unmute notifications from this user' : 'Mute notifications from this user'}
+              title={isMuted ? 'Muted (tap to allow)' : 'Allowed (tap to mute)'}
+              className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[10px] font-semibold backdrop-blur-md transition-all active:scale-95 ${
+                isMuted
+                  ? 'border-amber-300/45 bg-amber-500/25 text-amber-100 hover:bg-amber-500/35'
+                  : 'border-emerald-300/40 bg-black/35 text-white hover:bg-black/50'
+              }`}
+            >
+              {isMuted ? (
+                <>
+                  <BellOff className="h-3 w-3 shrink-0 text-amber-200" />
+                  <span>Muted</span>
+                </>
+              ) : (
+                <>
+                  <Bell className="h-3 w-3 shrink-0 text-emerald-300" />
+                  <span>Allowed</span>
+                </>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
             disabled={profileSaving}
-            className="rounded-md border border-white/25 bg-black/25 p-2 text-white transition-colors hover:bg-black/45 disabled:opacity-40"
+            className="grid h-7 w-7 place-items-center rounded-full border border-white/25 bg-black/30 text-white backdrop-blur-md transition-colors hover:bg-black/50 disabled:opacity-40"
             aria-label="Close profile"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </header>
 
@@ -435,6 +468,20 @@ export default function ProfileModal({
                           showPreview={false}
                         />
                       )}
+                      <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
                     </section>
 
                     {/* Section 2: Birthday & Lounge Wall (Hidden for Guests) */}
@@ -457,6 +504,20 @@ export default function ProfileModal({
                         <span className="mt-1.5 block text-[10px] leading-4 text-[var(--text-muted)]">
                           Only month and day show on the Lounge birthday wall. Your birth year stays private.
                         </span>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
                       </label>
                     </section>
                     )}
@@ -558,6 +619,20 @@ export default function ProfileModal({
                           );
                         })}
                       </div>
+                      <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
                     </section>
 
                     {profileError && (
@@ -685,10 +760,32 @@ export default function ProfileModal({
                           </div>
                         </div>
                       )}
+                      <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
                     </section>
                   </form>
                 ) : (
                   <div className="space-y-3.5">
+                    {profileDetails.bio && (
+                      <section className="profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">About</p>
+                        <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--text-primary)]">
+                          {profileDetails.bio}
+                        </p>
+                      </section>
+                    )}
                     {hasAdminAccess(user) && (
                       <section className="profile-detail-card rounded-md border border-[var(--accent-border)] bg-[var(--surface-secondary)] p-3.5">
                         <div className="mb-2 flex items-center gap-1.5">
@@ -728,7 +825,21 @@ export default function ProfileModal({
                             ))}
                           </select>
                         </div>
-                      </section>
+                        <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
+                    </section>
                     )}
 
                     <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
@@ -798,6 +909,20 @@ export default function ProfileModal({
                           </p>
                         </div>
                       </div>
+                      <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
                     </section>
 
                     {profileDetails.ip !== undefined && (
@@ -867,7 +992,21 @@ export default function ProfileModal({
                             <ExternalLink className="h-3 w-3" aria-hidden="true" />
                           </a>
                         )}
-                      </section>
+                        <label className="block">
+                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
+                          <span>Bio</span>
+                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={140}
+                          value={bioDraft}
+                          onChange={event => onBioDraftChange(event.target.value)}
+                          placeholder="A short line about yourself…"
+                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </label>
+                    </section>
                     )}
                   </div>
                 )}

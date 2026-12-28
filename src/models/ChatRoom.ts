@@ -39,6 +39,7 @@ const ChatRoomSchema = new mongoose.Schema({
     guesses: { type: [mongoose.Schema.Types.Mixed], default: [] },
   },
   notificationsEnabled: { type: Boolean, default: false },
+  slowModeSeconds: { type: Number, default: 0, min: 0, max: 120 },
   expiresAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null, index: true }
 }, { timestamps: true });

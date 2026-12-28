@@ -19,7 +19,8 @@ const updateSchema = z.object({
   password: z.string().min(4, 'Room password must be at least 4 characters.').max(72).optional(),
   memberIds: z.array(z.string()).max(500).optional(),
   notificationsEnabled: z.boolean().optional(),
-  profanityFilterEnabled: z.boolean().optional()
+  profanityFilterEnabled: z.boolean().optional(),
+  slowModeSeconds: z.number().int().min(0).max(120).optional()
 });
 
 export async function POST(request: NextRequest, { params }: Context) {
@@ -92,15 +93,18 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     return NextResponse.json({ error: parsed.success ? 'No room updates provided.' : parsed.error.issues[0]?.message || 'Check the room banner or icon.' }, { status: 400 });
   }
   await connectDB();
-  const existingRoom = await ChatRoom.findOne({ _id: roomId, deletedAt: null }).select('isDefault');
+  const existingRoom = await ChatRoom.findOne({ _id: roomId, deletedAt: null }).select('isDefault').lean();
   if (!existingRoom) return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
-  const { password, memberIds, notificationsEnabled, profanityFilterEnabled, ...restUpdates } = parsed.data;
+  const { password, memberIds, notificationsEnabled, profanityFilterEnabled, slowModeSeconds, ...restUpdates } = parsed.data;
   const updates: Record<string, unknown> = { ...restUpdates };
   if (notificationsEnabled !== undefined && !existingRoom.isDefault) {
     updates.notificationsEnabled = notificationsEnabled;
   }
   if (profanityFilterEnabled !== undefined && !existingRoom.isDefault) {
     updates.profanityFilterEnabled = profanityFilterEnabled;
+  }
+  if (slowModeSeconds !== undefined) {
+    updates.slowModeSeconds = slowModeSeconds;
   }
   if (password) {
     const now = new Date();
@@ -135,6 +139,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
       ...(room.roomType === 'scribble' ? { scribbleStatus: room.scribble?.status || 'waiting' } : {}),
       notificationsEnabled: !room.isDefault && Boolean(room.notificationsEnabled),
       profanityFilterEnabled: Boolean(room.isDefault || room.profanityFilterEnabled),
+      slowModeSeconds: Number(room.slowModeSeconds) || 0,
       ...(room.isStaff ? { staffMemberIds: nextMemberIds } : {}),
       canManage: true, bannerText: room.bannerText || '', bannerImageUrl: room.bannerImageUrl || ''
     }

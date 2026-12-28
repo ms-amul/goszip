@@ -9,6 +9,7 @@ const ChatroomUserSchema = new mongoose.Schema({
   profileImage: { type: String, trim: true, maxlength: 500, default: '' },
   gender: { type: String, enum: ['male', 'female', 'trans', 'other', ''], default: '' },
   status: { type: String, enum: ['free', 'offline', 'dnd'], default: 'free' },
+  bio: { type: String, trim: true, maxlength: 140, default: '' },
   dateOfBirth: { type: Date, default: null },
   badges: { type: [String], enum: ['commander', 'queen', 'verified', 'vip', 'top_contributor', 'mentor', 'early_member', 'assistant', 'moderator'], default: [] },
   autoReplyEnabled: { type: Boolean, default: false },
@@ -40,10 +41,17 @@ ChatroomUserSchema.index(
 ChatroomUserSchema.index({ createdAt: -1 });
 
 const cachedUserModel = mongoose.models.ChatroomUser;
-if (cachedUserModel && !cachedUserModel.schema.path('adminTweaked')) {
-  cachedUserModel.schema.add({
-    adminTweaked: { type: Boolean, default: false },
-  });
+if (cachedUserModel) {
+  if (!cachedUserModel.schema.path('adminTweaked')) {
+    cachedUserModel.schema.add({
+      adminTweaked: { type: Boolean, default: false },
+    });
+  }
+  if (!cachedUserModel.schema.path('bio')) {
+    cachedUserModel.schema.add({
+      bio: { type: String, trim: true, maxlength: 140, default: '' },
+    });
+  }
 }
 
 export default cachedUserModel || mongoose.model('ChatroomUser', ChatroomUserSchema, 'chatroom_users');

@@ -2,12 +2,13 @@
 
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CornerUpLeft, EyeOff, Flag, Flame, Gamepad2, Link2, LoaderCircle, Play, Sparkles, Trash2, Zap } from 'lucide-react';
+import { ArrowUpRight, CheckCheck, CornerUpLeft, EyeOff, Flag, Flame, Gamepad2, Link2, LoaderCircle, Mic, Play, Radio, Sparkles, Trash2, Zap } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import SmartImage from '@/app/components/SmartImage';
 import UserAvatar from '@/app/components/UserAvatar';
 import { hasAdminAccess } from '@/lib/badges';
+import { REACTION_EMOJIS } from '@/lib/chatClientExtras';
 import type { ReplyQuote } from '@/lib/reply';
 const GameCard = dynamic(() => import('./GameCard'), { loading: () => null });
 const VoiceMessagePlayer = dynamic(() => import('./VoiceMessagePlayer'), { loading: () => null });
@@ -44,24 +45,36 @@ interface MessageThreadProps {
   onPlayEffect?: (emoji: string) => void;
   onGameMove?: (messageId: string, move: Record<string, unknown>) => Promise<void> | void;
   onAutoDeleteGame?: (messageId: string) => void;
+  reactionsByMessageId?: Record<string, Record<string, string[]>>;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  dmSeenAt?: string | null;
 }
 
-export function TypingIndicator({ typers }: { typers: string[] }) {
-  if (!typers.length) return null;
-  const label =
-    typers.length === 1
-      ? `${typers[0]} is typing`
-      : typers.length === 2
-        ? `${typers[0]} & ${typers[1]} are typing`
-        : `${typers[0]} & ${typers.length - 1} others are typing`;
+export function TypingIndicator({ typers, recordingNames = [] }: { typers: string[]; recordingNames?: string[] }) {
+  if (!typers.length && !recordingNames.length) return null;
+  const activeRecording = recordingNames.length > 0;
+  const names = activeRecording ? recordingNames : typers;
+  const label = activeRecording
+    ? names.length === 1
+      ? `${names[0]} is recording voice`
+      : `${names[0]} & ${names.length - 1} recording voice`
+    : names.length === 1
+      ? `${names[0]} is typing`
+      : names.length === 2
+        ? `${names[0]} & ${names[1]} are typing`
+        : `${names[0]} & ${names.length - 1} others are typing`;
   return (
     <div className="typing-bubble-in flex items-center pt-2" role="status" aria-live="polite">
       <div className="received-message-bubble inline-flex items-center gap-2 rounded-2xl rounded-bl-md border px-3 py-2 text-[11px] text-[var(--text-secondary)]">
-        <span className="flex items-center gap-1" aria-hidden="true">
-          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span className="typing-dot typing-dot-2 h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span className="typing-dot typing-dot-3 h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        </span>
+        {activeRecording ? (
+          <Mic className="h-3.5 w-3.5 animate-pulse text-rose-400" aria-hidden="true" />
+        ) : (
+          <span className="flex items-center gap-1" aria-hidden="true">
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="typing-dot typing-dot-2 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="typing-dot typing-dot-3 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </span>
+        )}
         <span className="max-w-[210px] truncate">{label}</span>
       </div>
     </div>
@@ -90,6 +103,9 @@ export default function MessageThread({
   onPlayEffect,
   onGameMove,
   onAutoDeleteGame,
+  reactionsByMessageId,
+  onToggleReaction,
+  dmSeenAt,
 }: MessageThreadProps) {
   const threadRef = useRef<HTMLDivElement>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -117,7 +133,9 @@ export default function MessageThread({
     }, 1600);
   };
 
-  const parseOwnDomainLink = (raw: string): { href: string; label: string; subtitle: string; isLive: boolean } | null => {
+  const parseOwnDomainLink = (
+    raw: string
+  ): { href: string; label: string; subtitle: string; kicker: string; cta: string; isLive: boolean; isRadio?: boolean } | null => {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     let pathname = '';
@@ -149,27 +167,50 @@ export default function MessageThread({
 
     const href = `${pathname}${search}${hash}` || '/';
     if (pathname.startsWith('/live/')) {
-      const code = pathname.slice('/live/'.length).split('/')[0]?.toUpperCase();
+      const code = pathname.slice('/live/'.length).split('/')[0]?.toUpperCase() || '';
+      const isRadio = code.startsWith('R-');
+      const liveTitle = code.startsWith('U-')
+        ? 'UNO Arena'
+        : code.startsWith('L-')
+          ? 'Ludo Match'
+          : code.startsWith('S-')
+            ? 'Space Fighter'
+            : code.startsWith('K-')
+              ? 'Snakes & Ladders'
+              : code.startsWith('R-')
+                ? 'Bollywood Radio'
+                : code.startsWith('B-')
+                  ? 'Whiteboard'
+                  : code.startsWith('W-')
+                    ? 'Watch Party'
+                    : code.startsWith('V-')
+                      ? 'Video Room'
+                      : code.startsWith('A-')
+                        ? 'Voice Room'
+                        : 'Live Space';
       return {
         href,
-        label: code ? `Join Live · ${code}` : 'Join Live Room',
-        subtitle: 'Tap to enter live space',
+        label: code ? `${liveTitle} · ${code}` : liveTitle,
+        subtitle: isRadio ? 'Audio-only synced Bollywood hits' : 'Zero-trace live room invite',
+        kicker: isRadio ? 'LIVE RADIO' : 'GOSZIP LIVE',
+        cta: 'Join',
         isLive: true,
+        isRadio,
       };
     }
     if (pathname === '/live') {
-      return { href, label: 'Live Spaces', subtitle: 'Tap to open Live Arena', isLive: true };
+      return { href, label: 'Live Spaces', subtitle: 'Games, radio, video & whiteboard', kicker: 'GOSZIP LIVE', cta: 'Explore', isLive: true };
     }
     if (pathname.startsWith('/chat')) {
-      return { href, label: 'Open Chat', subtitle: 'Tap to jump in', isLive: false };
+      return { href, label: 'Open Chat', subtitle: 'Jump straight into the conversation', kicker: 'GOSZIP CHAT', cta: 'Open', isLive: false };
     }
     if (pathname.startsWith('/management') || pathname.startsWith('/admin')) {
-      return { href, label: 'Management', subtitle: 'Tap to open console', isLive: false };
+      return { href, label: 'Management', subtitle: 'Console & moderation tools', kicker: 'CONSOLE', cta: 'Open', isLive: false };
     }
     if (pathname === '/api/cache/clear') {
-      return { href, label: 'Clear Cache', subtitle: 'Empty local cache & reload', isLive: false };
+      return { href, label: 'Clear Cache', subtitle: 'Refresh local PFPs & app assets', kicker: 'UTILITY', cta: 'Run', isLive: false };
     }
-    return { href, label: 'Open GosZip', subtitle: 'Tap to view page', isLive: false };
+    return { href, label: 'Open GosZip', subtitle: 'Tap to view page', kicker: 'GOSZIP', cta: 'Open', isLive: false };
   };
 
   const renderMessageText = (text: string) => {
@@ -184,9 +225,15 @@ export default function MessageThread({
               key={index}
               href={ownLink.href}
               onClick={event => event.stopPropagation()}
-              className="mx-0.5 inline-flex items-center gap-1 rounded-[7px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 align-baseline text-xs font-semibold text-[var(--accent-text)] no-underline transition-colors hover:bg-[var(--accent-soft-2)]"
+              className="mx-0.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-gradient-to-r from-[var(--accent-soft-2)] to-[var(--accent-soft)] px-2.5 py-0.5 align-baseline text-xs font-semibold text-[var(--accent-text)] no-underline shadow-sm transition-all hover:brightness-110"
             >
-              {ownLink.isLive ? <Gamepad2 className="h-3 w-3 shrink-0" /> : <Link2 className="h-3 w-3 shrink-0" />}
+              {ownLink.isRadio ? (
+                <Radio className="h-3 w-3 shrink-0" />
+              ) : ownLink.isLive ? (
+                <Gamepad2 className="h-3 w-3 shrink-0" />
+              ) : (
+                <Link2 className="h-3 w-3 shrink-0" />
+              )}
               <span>{ownLink.label}</span>
               <ArrowUpRight className="h-3 w-3 shrink-0 opacity-80" />
             </a>
@@ -261,10 +308,29 @@ export default function MessageThread({
         const actionControls = isSelected ? (
           <div
             onClick={event => event.stopPropagation()}
-            className={`reply-actions reply-actions-in absolute bottom-full z-50 mb-1.5 flex shrink-0 items-center gap-0.5 rounded-[7px] border border-[var(--accent)] bg-[var(--surface-elevated)] p-1 shadow-2xl ${
+            className={`reply-actions reply-actions-in absolute bottom-full z-50 mb-1.5 flex shrink-0 items-center gap-0.5 rounded-[9px] border border-[var(--accent)] bg-[var(--surface-elevated)] p-1 shadow-2xl ${
               mine ? 'right-0' : 'left-0'
             }`}
           >
+            {onToggleReaction && (
+              <>
+                {REACTION_EMOJIS.map(emoji => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      onToggleReaction(message.id, emoji);
+                      onSelectMessage(() => null);
+                    }}
+                    aria-label={`React with ${emoji}`}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-[5px] text-sm transition-transform hover:scale-110 hover:bg-[var(--accent-soft)]"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--glass-border-strong)]" />
+              </>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -593,12 +659,21 @@ export default function MessageThread({
                           <a
                             href={standaloneOwnLink.href}
                             onClick={event => event.stopPropagation()}
-                            className="mt-0.5 flex w-full max-w-[232px] items-center gap-2.5 rounded-[8px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-left no-underline transition-colors hover:bg-[var(--accent-soft-2)]"
+                            className="group mt-0.5 flex w-full max-w-[264px] items-center gap-2.5 rounded-xl border border-[var(--accent-border)] bg-gradient-to-br from-[var(--accent-soft-2)] via-[var(--surface-primary)] to-[var(--surface-secondary)] p-2.5 text-left no-underline shadow-sm transition-all hover:border-[var(--accent)]"
                           >
-                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[7px] bg-[var(--cta-bg)] text-[var(--cta-text)]">
-                              {standaloneOwnLink.isLive ? <Gamepad2 className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--cta-bg)] text-[var(--cta-text)] shadow-sm">
+                              {standaloneOwnLink.isRadio ? (
+                                <Radio className="h-4 w-4" />
+                              ) : standaloneOwnLink.isLive ? (
+                                <Gamepad2 className="h-4 w-4" />
+                              ) : (
+                                <Link2 className="h-4 w-4" />
+                              )}
                             </span>
                             <span className="min-w-0 flex-1">
+                              <span className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                                {standaloneOwnLink.kicker}
+                              </span>
                               <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
                                 {standaloneOwnLink.label}
                               </span>
@@ -606,7 +681,10 @@ export default function MessageThread({
                                 {standaloneOwnLink.subtitle}
                               </span>
                             </span>
-                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--cta-bg)] px-2.5 py-1 text-[10px] font-semibold text-[var(--cta-text)] transition-transform group-hover:translate-x-0.5">
+                              {standaloneOwnLink.cta}
+                              <ArrowUpRight className="h-3 w-3" />
+                            </span>
                           </a>
                         );
                       }
@@ -695,10 +773,46 @@ export default function MessageThread({
                     );
                   })()}
                 </div>
-                <div className={`mb-0.5 flex shrink-0 items-center gap-0.5 text-[9px] leading-none ${mine ? 'sent-message-time' : 'text-[var(--text-muted)]'}`}>
+                <div className={`mb-0.5 flex shrink-0 items-center gap-1 text-[9px] leading-none ${mine ? 'sent-message-time' : 'text-[var(--text-muted)]'}`}>
                   <time>{new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+                  {!inRoom && mine && itemIndex === items.length - 1 && dmSeenAt && (
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-text)]" title={`Seen at ${new Date(dmSeenAt).toLocaleTimeString()}`}>
+                      <CheckCheck className="h-3 w-3" />
+                      Seen
+                    </span>
+                  )}
                 </div>
               </div>
+              {(() => {
+                const msgReactions = reactionsByMessageId?.[message.id];
+                const entries = msgReactions ? Object.entries(msgReactions).filter(([, ids]) => ids.length > 0) : [];
+                if (!entries.length) return null;
+                return (
+                  <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
+                    {entries.map(([emoji, userIds]) => {
+                      const reacted = userIds.includes(user.id);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={event => {
+                            event.stopPropagation();
+                            onToggleReaction?.(message.id, emoji);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                            reacted
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              : 'border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]'
+                          }`}
+                        >
+                          <span>{emoji}</span>
+                          <span className="tabular-nums">{userIds.length}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
               </div>
               </div>
             </div>
