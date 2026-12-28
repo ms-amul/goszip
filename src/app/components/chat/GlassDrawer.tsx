@@ -9,6 +9,8 @@ interface GlassDrawerProps {
   leading?: ReactNode;
   ariaLabel?: string;
   maxWidthClass?: string;
+  zIndexClass?: string;
+  role?: 'dialog' | 'alertdialog';
   ambientBackground?: string;
   closeDisabled?: boolean;
   onClose: () => void;
@@ -24,6 +26,8 @@ export default function GlassDrawer({
   leading,
   ariaLabel,
   maxWidthClass = 'sm:max-w-md',
+  zIndexClass = 'z-50',
+  role = 'dialog',
   ambientBackground = DEFAULT_AMBIENT_BG,
   closeDisabled = false,
   onClose,
@@ -31,14 +35,14 @@ export default function GlassDrawer({
 }: GlassDrawerProps) {
   return (
     <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
+      className={`profile-overlay fixed inset-0 ${zIndexClass} flex items-end justify-center p-0 sm:items-center sm:p-5`}
       role="presentation"
       onMouseDown={event => {
         if (event.target === event.currentTarget && !closeDisabled) onClose();
       }}
     >
       <section
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-label={ariaLabel || title}
         className={`profile-panel ios-glass-panel relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[var(--glass-border-strong)] shadow-2xl sm:rounded-3xl ${maxWidthClass}`}

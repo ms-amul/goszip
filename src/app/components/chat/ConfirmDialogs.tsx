@@ -1,51 +1,51 @@
 'use client';
 
 import { LoaderCircle, LogOut, Shield, Trash2, X } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import type { Contact } from './types';
+
+const DANGER_AMBIENT_BG =
+  'radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--danger) 16%, transparent) 0%, transparent 54%), radial-gradient(circle at 90% 94%, color-mix(in srgb, var(--accent-soft-2) 55%, transparent) 0%, transparent 58%)';
 
 export function LogoutConfirmModal({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-[80] grid place-items-center p-4"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onCancel();
-      }}
+    <GlassDrawer
+      title="Sign out of Goszip?"
+      eyebrow="Account"
+      ariaLabel="Sign out of Goszip"
+      maxWidthClass="sm:max-w-sm"
+      zIndexClass="z-[80]"
+      role="alertdialog"
+      ambientBackground={DANGER_AMBIENT_BG}
+      leading={
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--danger)]/25 bg-[var(--danger)]/10 text-[var(--danger)]">
+          <LogOut className="h-3.5 w-3.5" />
+        </span>
+      }
+      onClose={onCancel}
     >
-      <section
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="logout-title"
-        aria-describedby="logout-description"
-        className="profile-panel ios-glass-panel w-full max-w-sm rounded-2xl p-5"
-      >
-        <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--danger)]/25 bg-[var(--danger)]/10 text-[var(--danger)]">
-          <LogOut className="h-4 w-4" />
-        </div>
-        <h2 id="logout-title" className="text-base font-semibold text-[var(--text-primary)]">
-          Sign out of Goszip?
-        </h2>
-        <p id="logout-description" className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
+      <div className="space-y-3.5">
+        <p className="text-xs leading-5 text-[var(--text-secondary)]">
           You can sign back in whenever you’re ready.
         </p>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-[var(--glass-border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)]"
+            className="h-9 rounded-full border border-[var(--glass-border-strong)] bg-[var(--surface-secondary)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)]"
           >
             Stay signed in
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded-lg bg-[var(--danger)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:brightness-110"
+            className="h-9 rounded-full bg-[var(--danger)] px-3 text-xs font-semibold text-white transition-colors hover:brightness-110 active:scale-95"
           >
             Sign out
           </button>
         </div>
-      </section>
-    </div>
+      </div>
+    </GlassDrawer>
   );
 }
 
@@ -107,35 +107,32 @@ export function DeleteChatModal({
   onCancel: () => void;
 }) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-[80] grid place-items-center p-4"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget && !deletingChat) onCancel();
-      }}
+    <GlassDrawer
+      title={`Delete chat with ${target.username}?`}
+      eyebrow="Permanent action"
+      ariaLabel={`Delete chat with ${target.username}`}
+      maxWidthClass="sm:max-w-sm"
+      zIndexClass="z-[80]"
+      role="alertdialog"
+      closeDisabled={deletingChat}
+      ambientBackground={DANGER_AMBIENT_BG}
+      leading={
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--danger)]/25 bg-[var(--danger)]/10 text-[var(--danger)]">
+          <Trash2 className="h-3.5 w-3.5" />
+        </span>
+      }
+      onClose={onCancel}
     >
-      <section
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="delete-chat-title"
-        aria-describedby="delete-chat-description"
-        className="profile-panel ios-glass-panel w-full max-w-sm rounded-2xl p-5"
-      >
-        <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--danger)]/25 bg-[var(--danger)]/10 text-[var(--danger)]">
-          <Trash2 className="h-4 w-4" />
-        </div>
-        <h2 id="delete-chat-title" className="text-base font-semibold text-[var(--text-primary)]">
-          Delete chat with {target.username}?
-        </h2>
-        <p id="delete-chat-description" className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
-          This will permanently delete every message in this conversation for both of you. This cannot be undone.
+      <div className="space-y-3.5">
+        <p className="text-xs leading-5 text-[var(--text-secondary)]">
+          This permanently deletes every message in this conversation for both of you and cannot be undone.
         </p>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={deletingChat}
             onClick={onCancel}
-            className="rounded-lg border border-[var(--glass-border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-45"
+            className="h-9 rounded-full border border-[var(--glass-border-strong)] bg-[var(--surface-secondary)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-45"
           >
             Cancel
           </button>
@@ -143,13 +140,13 @@ export function DeleteChatModal({
             type="button"
             disabled={deletingChat}
             onClick={onConfirm}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--danger)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-60"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[var(--danger)] px-3 text-xs font-semibold text-white transition-colors hover:brightness-110 active:scale-95 disabled:opacity-60"
           >
             {deletingChat && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-            {deletingChat ? 'Deleting…' : 'Delete chat'}
+            <span>{deletingChat ? 'Deleting…' : 'Delete chat'}</span>
           </button>
         </div>
-      </section>
-    </div>
+      </div>
+    </GlassDrawer>
   );
 }

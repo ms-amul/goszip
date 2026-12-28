@@ -137,7 +137,8 @@ export function buildShuffledRadioQueue(
 export function buildShuffledPlaylistQueue(
   context: 'room' | 'personal',
   mood: RadioMood,
-  language: RadioLanguage
+  language: RadioLanguage,
+  avoidFirstPlaylistId?: string | null
 ): RadioTrack[] {
   let matching = getPlaylistsForContext(context, {
     mood: mood === 'all' ? undefined : mood,
@@ -155,6 +156,11 @@ export function buildShuffledPlaylistQueue(
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+
+  if (avoidFirstPlaylistId && copy.length > 1 && copy[0].youtubePlaylistId === avoidFirstPlaylistId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1));
+    [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
   }
 
   if (copy.length === 0) {

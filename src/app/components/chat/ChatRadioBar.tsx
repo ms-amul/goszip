@@ -27,6 +27,9 @@ interface YtPlayerLike {
   unMute?: () => void;
   getPlayerState?: () => number;
   getCurrentTime?: () => number;
+  getPlaylistIndex?: () => number;
+  setShuffle?: (shufflePlaylist: boolean) => void;
+  playVideoAt?: (index: number) => void;
   getVideoData?: () => { video_id?: string; title?: string; author?: string };
   setPlaybackRate?: (suggestedRate: number) => void;
   destroy?: () => void;
@@ -36,8 +39,13 @@ interface ChatRadioBarProps {
   state: ChatRadioState;
   subtitle?: string;
   headless?: boolean;
+  uiOnly?: boolean;
   merged?: boolean;
   showSpeaker?: boolean;
+  listening?: boolean;
+  onToggleListening?: () => void;
+  liveTitle?: string;
+  onLiveTitleChange?: (title: string) => void;
   onEnded: () => void;
   onClose: () => void;
 }
@@ -70,12 +78,18 @@ function formatCompactSongMeta(rawTitle: string, rawAuthor: string, fallbackTitl
 export default function ChatRadioBar({
   state,
   headless = false,
+  uiOnly = false,
   merged = false,
   showSpeaker = false,
+  listening: controlledListening,
+  onToggleListening,
+  liveTitle,
+  onLiveTitleChange,
   onEnded,
   onClose,
 }: ChatRadioBarProps) {
-  const [listening, setListening] = useState(true);
+  const [internalListening, setInternalListening] = useState(true);
+  const listening = controlledListening !== undefined ? controlledListening : internalListening;
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
@@ -86,6 +100,16 @@ export default function ChatRadioBar({
   const stateRef = useRef(state);
   const onEndedRef = useRef(onEnded);
   const needsInitialSyncRef = useRef(true);
+  const prevListeningRef = useRef(listening);
+  const elapsedSecRef = useRef(elapsedSec);
+  const liveVideoIdRef = useRef<string | undefined>(undefined);
+  const resumeSnapshotRef = useRef<{
+    updatedAt: number;
+    videoId?: string;
+    playlistIndex?: number;
+    timeSec: number;
+    mutedAtMs: number;
+  } | null>(null);
 
   useEffect(() => {
     stateRef.current = state;
@@ -95,11 +119,41 @@ export default function ChatRadioBar({
     onEndedRef.current = onEnded;
   }, [onEnded]);
 
+  useEffect(() => {
+    elapsedSecRef.current = elapsedSec;
+  }, [elapsedSec]);
+
+  useEffect(() => {
+    liveVideoIdRef.current = liveVideoMeta?.videoId;
+  }, [liveVideoMeta]);
+
   const currentTrack = state.queue[state.index % Math.max(1, state.queue.length)] || null;
   const streamUrl = currentTrack?.streamUrl || '';
 
+  // Snapshot position before destroying player when listening switches true -> false
+  useEffect(() => {
+    const wasListening = prevListeningRef.current;
+    prevListeningRef.current = listening;
+    if (uiOnly) return;
+    if (wasListening && !listening) {
+      const vData = playerRef.current?.getVideoData?.();
+      const pIdx = playerRef.current?.getPlaylistIndex?.();
+      const curTime = playerRef.current?.getCurrentTime?.();
+      resumeSnapshotRef.current = {
+        updatedAt: stateRef.current.updatedAt,
+        videoId: vData?.video_id || liveVideoIdRef.current,
+        playlistIndex: typeof pIdx === 'number' && pIdx >= 0 ? pIdx : currentTrack?.playlistIndex,
+        timeSec: typeof curTime === 'number' && Number.isFinite(curTime) ? curTime : elapsedSecRef.current,
+        mutedAtMs: Date.now(),
+      };
+    } else if (!wasListening && listening) {
+      needsInitialSyncRef.current = true;
+    }
+  }, [currentTrack?.playlistIndex, listening, uiOnly]);
+
   // Native DOM <audio> engine for HTTPS live streams (supports true Android/iOS background & lock-screen play)
   useEffect(() => {
+    if (uiOnly) return;
     const audio = audioRef.current;
     if (!audio) return;
     if (!currentTrack || !streamUrl || !listening) {
@@ -149,10 +203,11 @@ export default function ChatRadioBar({
       audio.removeEventListener('playing', handleCanPlay);
       audio.removeEventListener('error', handleError);
     };
-  }, [currentTrack, listening, state.playing, streamUrl]);
+  }, [currentTrack, listening, state.playing, streamUrl, uiOnly]);
 
   // YouTube IFrame Audio Engine (in-viewport 1x1 so browser never throttles audio)
   useEffect(() => {
+    if (uiOnly) return;
     if (!listening) {
       playerRef.current?.destroy?.();
       playerRef.current = null;
@@ -194,7 +249,21 @@ export default function ChatRadioBar({
         ? Math.max(0, (getSyncNow() - state.startedAt) / 1000)
         : state.pausedAtSec || 0;
       const playlistId = currentTrack.playlistId || state.playlistId || '';
-      const playlistIndex = currentTrack.playlistIndex ?? 0;
+      const snap =
+        resumeSnapshotRef.current && resumeSnapshotRef.current.updatedAt === state.updatedAt
+          ? resumeSnapshotRef.current
+          : null;
+      resumeSnapshotRef.current = null;
+      const mutedElapsed = snap ? Math.max(0, (Date.now() - snap.mutedAtMs) / 1000) : 0;
+      const resumeIndex =
+        snap && typeof snap.playlistIndex === 'number' && snap.playlistIndex >= 0
+          ? mutedElapsed >= 180
+            ? (snap.playlistIndex + 1 + Math.floor(mutedElapsed / 210)) % 15
+            : snap.playlistIndex
+          : null;
+      const resumeVideoId = snap && mutedElapsed < 180 ? snap.videoId : undefined;
+      const resumeTimeSec = snap && mutedElapsed < 180 ? Math.floor(snap.timeSec + Math.min(mutedElapsed, 25)) : 0;
+      const playlistIndex = resumeIndex ?? currentTrack.playlistIndex ?? 0;
       const applyKey = `${playlistId}:${playlistIndex}:${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
 
       if (!playerRef.current) {
@@ -204,7 +273,7 @@ export default function ChatRadioBar({
         playerRef.current = new YTPlayer(hostEl, {
           height: '2',
           width: '2',
-          ...(playlistId ? {} : { videoId: currentTrack.videoId }),
+          ...(playlistId ? {} : { videoId: resumeVideoId || currentTrack.videoId }),
           playerVars: {
             autoplay: state.playing ? 1 : 0,
             controls: 0,
@@ -212,31 +281,45 @@ export default function ChatRadioBar({
             rel: 0,
             ...(typeof window !== 'undefined' ? { origin: window.location.origin } : {}),
             ...(playlistId
-              ? { listType: 'playlist', list: playlistId, index: playlistIndex, loop: 1 }
-              : { start: Math.floor(seekSec) }),
+              ? {
+                  listType: 'playlist',
+                  list: playlistId,
+                  index: playlistIndex,
+                  loop: 1,
+                  ...(resumeTimeSec > 0 ? { start: resumeTimeSec } : {}),
+                }
+              : { start: resumeTimeSec > 0 ? resumeTimeSec : Math.floor(seekSec) }),
           },
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
               ev.target.setVolume?.(85);
               ev.target.unMute?.();
+              if (playlistId) {
+                ev.target.setShuffle?.(true);
+              }
               if (stateRef.current.playing) {
                 const waitMs = stateRef.current.startedAt - getSyncNow();
                 if (playlistId) {
-                  if (waitMs > 40) {
-                    window.setTimeout(() => {
-                      if (stateRef.current.playing) ev.target.playVideo?.();
-                    }, Math.min(waitMs, 1500));
-                  } else {
+                  const startPlay = () => {
+                    if (!stateRef.current.playing) return;
+                    if (resumeTimeSec > 0 && resumeVideoId) {
+                      ev.target.seekTo?.(resumeTimeSec, true);
+                    }
                     ev.target.playVideo?.();
+                  };
+                  if (waitMs > 40 && !snap) {
+                    window.setTimeout(startPlay, Math.min(waitMs, 1500));
+                  } else {
+                    startPlay();
                   }
-                } else if (waitMs > 40) {
+                } else if (waitMs > 40 && !snap) {
                   ev.target.seekTo?.(0, true);
                   ev.target.pauseVideo?.();
                   window.setTimeout(() => {
                     if (stateRef.current.playing) ev.target.playVideo?.();
                   }, Math.min(waitMs, 2000));
                 } else {
-                  ev.target.seekTo?.(Math.max(0, -waitMs / 1000), true);
+                  ev.target.seekTo?.(resumeTimeSec > 0 ? resumeTimeSec : Math.max(0, -waitMs / 1000), true);
                   ev.target.playVideo?.();
                 }
                 blockCheckTimer = window.setTimeout(() => {
@@ -315,11 +398,12 @@ export default function ChatRadioBar({
           playerRef.current.unMute?.();
           playerRef.current.setVolume?.(85);
           if (playlistId && playerRef.current.loadPlaylist) {
+            playerRef.current.setShuffle?.(true);
             playerRef.current.loadPlaylist({
               list: playlistId,
               listType: 'playlist',
               index: playlistIndex,
-              startSeconds: Math.floor(seekSec),
+              startSeconds: resumeTimeSec > 0 ? resumeTimeSec : Math.floor(seekSec),
             });
           } else {
             playerRef.current.loadVideoById?.({
@@ -339,7 +423,7 @@ export default function ChatRadioBar({
       cancelled = true;
       if (blockCheckTimer) window.clearTimeout(blockCheckTimer);
     };
-  }, [currentTrack, listening, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl]);
+  }, [currentTrack, listening, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl, uiOnly]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -360,8 +444,14 @@ export default function ChatRadioBar({
     currentTrack?.title || '',
     currentTrack?.artist || ''
   );
-  const displayTitle = compactMeta.title;
+  const displayTitle = (uiOnly && liveTitle) || compactMeta.title;
   const displayArtist = compactMeta.artist;
+
+  useEffect(() => {
+    if (!uiOnly && onLiveTitleChange) {
+      onLiveTitleChange(compactMeta.title);
+    }
+  }, [compactMeta.title, onLiveTitleChange, uiOnly]);
 
   useEffect(() => {
     if (!currentTrack) return;
@@ -475,12 +565,14 @@ export default function ChatRadioBar({
             : 'mb-2'
       }
     >
-      <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" className="hidden" />
-      <div
-        ref={containerRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]"
-      />
+      {!uiOnly && <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" className="hidden" />}
+      {!uiOnly && (
+        <div
+          ref={containerRef}
+          aria-hidden="true"
+          className="pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]"
+        />
+      )}
       {!headless && (
         <div
           className={`relative overflow-hidden bg-[var(--surface-primary)] px-2.5 py-1 shadow-none ${
@@ -570,14 +662,27 @@ export default function ChatRadioBar({
                 <button
                   type="button"
                   onClick={() => {
-                    setListening(prev => {
-                      const next = !prev;
-                      if (next) {
-                        needsInitialSyncRef.current = true;
-                        setAutoplayBlocked(false);
-                      }
-                      return next;
-                    });
+                    if (onToggleListening) {
+                      onToggleListening();
+                      return;
+                    }
+                    if (listening) {
+                      const vData = playerRef.current?.getVideoData?.();
+                      const pIdx = playerRef.current?.getPlaylistIndex?.();
+                      const curTime = playerRef.current?.getCurrentTime?.();
+                      resumeSnapshotRef.current = {
+                        updatedAt: state.updatedAt,
+                        videoId: vData?.video_id || liveVideoMeta?.videoId,
+                        playlistIndex: typeof pIdx === 'number' && pIdx >= 0 ? pIdx : currentTrack.playlistIndex,
+                        timeSec: typeof curTime === 'number' && Number.isFinite(curTime) ? curTime : elapsedSec,
+                        mutedAtMs: Date.now(),
+                      };
+                      setInternalListening(false);
+                    } else {
+                      needsInitialSyncRef.current = true;
+                      setAutoplayBlocked(false);
+                      setInternalListening(true);
+                    }
                   }}
                   aria-label={listening ? 'Mute and pause local playback' : 'Listen and sync playback'}
                   title={listening ? 'Skip listening' : 'Listen in sync'}

@@ -287,6 +287,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const mutedChatKeysRef = useRef(mutedChatKeys);
   mutedChatKeysRef.current = mutedChatKeys;
   const [radioByContext, setRadioByContext] = useState<Record<string, ChatRadioState>>({});
+  const [activeAudioContextKey, setActiveAudioContextKey] = useState<string | null>(null);
+  const [radioListening, setRadioListening] = useState(true);
+  const [radioLiveTitle, setRadioLiveTitle] = useState('');
   const [radioPickerOpen, setRadioPickerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('connecting');
@@ -470,9 +473,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     setMutedChatKeys(getMutedChatKeys());
   }, []);
 
+  const lastRadioItemRef = useRef<Record<string, string>>({});
+
   const emitRadioState = useCallback(
     (contextKey: string, nextState: ChatRadioState) => {
       setRadioByContext(current => ({ ...current, [contextKey]: nextState }));
+      setActiveAudioContextKey(contextKey);
+      setRadioListening(true);
       // Room radio is opt-in per member so one person starting radio never disturbs everyone in the room.
       if (!contextKey.startsWith('dm:')) return;
       const socket = socketRef.current;
@@ -513,7 +520,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!contextKey || !user) return;
       const now = getSyncNow();
       const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
-      const queue = buildShuffledPlaylistQueue('personal', mood, language);
+      const queue = buildShuffledPlaylistQueue('personal', mood, language, lastRadioItemRef.current[contextKey]);
       emitRadioState(contextKey, {
         queue,
         index: 0,
@@ -558,12 +565,18 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const toggleRadioForContext = useCallback(
     (contextKey: string) => {
       if (!contextKey || !user) return;
-      if (radioByContext[contextKey]) {
+      const existing = radioByContext[contextKey];
+      if (existing) {
+        const activeTrack = existing.queue[existing.index % Math.max(1, existing.queue.length)];
+        if (activeTrack) {
+          lastRadioItemRef.current[contextKey] = activeTrack.playlistId || activeTrack.videoId;
+        }
         setRadioByContext(current => {
           const next = { ...current };
           delete next[contextKey];
           return next;
         });
+        setActiveAudioContextKey(curr => (curr === contextKey ? null : curr));
         if (contextKey.startsWith('dm:')) {
           const socket = socketRef.current;
           if (socket && socket.readyState === WebSocket.OPEN) {
@@ -582,8 +595,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         return;
       }
       const now = getSyncNow();
+      const roomPool = [...LIVE_AUDIO_STATIONS, ...buildShuffledPlaylistQueue('room', 'all', 'all')];
       emitRadioState(contextKey, {
-        queue: [...LIVE_AUDIO_STATIONS, ...buildShuffledRadioQueue()],
+        queue: buildShuffledRadioQueue(roomPool, lastRadioItemRef.current[contextKey]),
         index: 0,
         playing: true,
         startedAt: now,
@@ -2075,6 +2089,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               if (prev && prev.updatedAt > incoming.updatedAt) return current;
               return { ...current, [key]: incoming };
             });
+            setActiveAudioContextKey(curr => {
+              if (!curr || curr === key || selectedIdRef.current === message.fromUserId) return key;
+              return curr;
+            });
           } else if (message.type === 'chat:radio:stop' && typeof message.fromUserId === 'string') {
             const key = `dm:${message.fromUserId}`;
             setRadioByContext(current => {
@@ -2083,6 +2101,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               delete next[key];
               return next;
             });
+            setActiveAudioContextKey(curr => (curr === key ? null : curr));
           } else if (message.type === 'chat:typing' && typeof message.userId === 'string') {
             const key = `dm:${message.userId}`;
             const mode: 'typing' | 'recording' = message.mode === 'recording' ? 'recording' : 'typing';
@@ -4193,6 +4212,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     />
   );
 
+  const effectiveRadioKey =
+    activeDraftKey && radioByContext[activeDraftKey]
+      ? activeDraftKey
+      : activeAudioContextKey && radioByContext[activeAudioContextKey]
+        ? activeAudioContextKey
+        : null;
+
   const composerElement = (
     <ChatComposer
       disabled={dndDmBlocked || (!selectedContact && !selectedRoom)}
@@ -4211,14 +4237,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         emitTyping(Boolean(next.trim()));
       }}
       radioBanner={
-        activeDraftKey && radioByContext[activeDraftKey] ? (
+        effectiveRadioKey && radioByContext[effectiveRadioKey] ? (
           <ChatRadioBar
             merged
-            showSpeaker={activeDraftKey.startsWith('dm:')}
-            state={radioByContext[activeDraftKey]}
-            subtitle={selectedContact ? `With ${selectedContact.username}` : selectedRoom?.name || 'Room'}
-            onEnded={() => nextRadioTrack(activeDraftKey)}
-            onClose={() => toggleRadioForContext(activeDraftKey)}
+            uiOnly
+            showSpeaker={effectiveRadioKey.startsWith('dm:')}
+            listening={radioListening}
+            onToggleListening={() => setRadioListening(prev => !prev)}
+            liveTitle={radioLiveTitle}
+            state={radioByContext[effectiveRadioKey]}
+            onEnded={() => nextRadioTrack(effectiveRadioKey)}
+            onClose={() => toggleRadioForContext(effectiveRadioKey)}
           />
         ) : null
       }
@@ -4500,6 +4529,16 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         )}
 
         {activeEffect && <ScreenEffectOverlay effect={activeEffect} />}
+        {effectiveRadioKey && radioByContext[effectiveRadioKey] && (
+          <ChatRadioBar
+            headless
+            listening={radioListening}
+            onLiveTitleChange={setRadioLiveTitle}
+            state={radioByContext[effectiveRadioKey]}
+            onEnded={() => nextRadioTrack(effectiveRadioKey)}
+            onClose={() => toggleRadioForContext(effectiveRadioKey)}
+          />
+        )}
       </section>
 
       {roomCreateOpen && (
