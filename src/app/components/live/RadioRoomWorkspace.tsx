@@ -454,14 +454,25 @@ export default function RadioRoomWorkspace({
               }
               if (ev.data === 1) {
                 setAutoplayBlocked(false);
-                const st = radioStateRef.current;
-                if (st?.playing) {
+                window.setTimeout(() => {
+                  const st = radioStateRef.current;
+                  if (!st?.playing || !playerRef.current) return;
+                  const yt = ev.target as unknown as {
+                    getCurrentTime?: () => number;
+                    setPlaybackRate?: (r: number) => void;
+                  };
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
-                  const actualSec = (ev.target as unknown as { getCurrentTime?: () => number }).getCurrentTime?.();
-                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.35) {
-                    ev.target.seekTo?.(expectedSec, true);
+                  const actualSec = yt.getCurrentTime?.();
+                  if (typeof actualSec !== 'number') return;
+                  const drift = actualSec - expectedSec;
+                  if (Math.abs(drift) > 0.3) {
+                    ev.target.seekTo?.(expectedSec + 0.14, true);
+                  } else if (Math.abs(drift) > 0.04 && yt.setPlaybackRate) {
+                    yt.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
+                    const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
+                    window.setTimeout(() => yt.setPlaybackRate?.(1), catchupMs);
                   }
-                }
+                }, 200);
               }
             },
           },

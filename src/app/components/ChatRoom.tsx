@@ -467,25 +467,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const emitRadioState = useCallback(
     (contextKey: string, nextState: ChatRadioState) => {
       setRadioByContext(current => ({ ...current, [contextKey]: nextState }));
+      // Room radio is opt-in per member so one person starting radio never disturbs everyone in the room.
+      if (!contextKey.startsWith('dm:')) return;
       const socket = socketRef.current;
       if (!socket || socket.readyState !== WebSocket.OPEN) return;
-      if (contextKey.startsWith('dm:')) {
-        socket.send(
-          JSON.stringify({
-            type: 'chat:radio',
-            recipientId: contextKey.slice(3),
-            state: nextState,
-          })
-        );
-      } else if (contextKey.startsWith('room:')) {
-        socket.send(
-          JSON.stringify({
-            type: 'room:radio',
-            roomId: contextKey.slice(5),
-            state: nextState,
-          })
-        );
-      }
+      socket.send(
+        JSON.stringify({
+          type: 'chat:radio',
+          recipientId: contextKey.slice(3),
+          state: nextState,
+        })
+      );
     },
     []
   );
@@ -494,11 +486,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     (contextKey: string, mood: RadioMood, language: RadioLanguage) => {
       if (!contextKey || !user) return;
       const now = getSyncNow();
+      // Schedule start slightly ahead so both peers buffer first and drop on the same beat
+      const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
       emitRadioState(contextKey, {
         queue: buildFilteredRadioQueue(mood, language),
         index: 0,
         playing: true,
-        startedAt: now,
+        startedAt: startAt,
         pausedAtSec: 0,
         hostUsername: user.username,
         updatedAt: now,
@@ -511,6 +505,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     (contextKey: string, videoId: string | null, playlistId: string | null) => {
       if (!contextKey || !user) return;
       const now = getSyncNow();
+      const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
       emitRadioState(contextKey, {
         queue: [
           {
@@ -524,7 +519,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         ],
         index: 0,
         playing: true,
-        startedAt: now,
+        startedAt: startAt,
         pausedAtSec: 0,
         hostUsername: user.username,
         updatedAt: now,
@@ -1807,6 +1802,16 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             }
             socket.send(JSON.stringify({ type: 'chat:active', userId: selectedIdRef.current || '' }));
             socket.send(JSON.stringify({ type: 'time:ping', clientSentAt: Date.now() }));
+            window.setTimeout(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'time:ping', clientSentAt: Date.now() }));
+              }
+            }, 1500);
+            window.setTimeout(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'time:ping', clientSentAt: Date.now() }));
+              }
+            }, 4000);
             void syncActiveThread();
             void refreshPresence();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
@@ -1995,15 +2000,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           } else if (message.type === 'chat:radio' && typeof message.fromUserId === 'string' && message.state) {
             if (typeof message.serverNow === 'number') recordServerTime(message.serverNow);
             const key = `dm:${message.fromUserId}`;
-            const incoming = message.state as ChatRadioState;
-            setRadioByContext(current => {
-              const prev = current[key];
-              if (prev && prev.updatedAt > incoming.updatedAt) return current;
-              return { ...current, [key]: incoming };
-            });
-          } else if (message.type === 'room:radio' && typeof message.roomId === 'string' && message.state) {
-            if (typeof message.serverNow === 'number') recordServerTime(message.serverNow);
-            const key = `room:${message.roomId}`;
             const incoming = message.state as ChatRadioState;
             setRadioByContext(current => {
               const prev = current[key];

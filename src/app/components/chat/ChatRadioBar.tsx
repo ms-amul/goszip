@@ -27,6 +27,7 @@ interface YtPlayerLike {
   unMute?: () => void;
   getPlayerState?: () => number;
   getCurrentTime?: () => number;
+  setPlaybackRate?: (suggestedRate: number) => void;
   destroy?: () => void;
 }
 
@@ -194,29 +195,45 @@ export default function ChatRadioBar({
               if (mutedRef.current) ev.target.mute?.();
               else ev.target.unMute?.();
               if (stateRef.current.playing) {
-                ev.target.seekTo?.(seekSec, true);
-                ev.target.playVideo?.();
+                const waitMs = stateRef.current.startedAt - getSyncNow();
+                if (waitMs > 40) {
+                  ev.target.seekTo?.(0, true);
+                  ev.target.pauseVideo?.();
+                  window.setTimeout(() => {
+                    if (stateRef.current.playing) ev.target.playVideo?.();
+                  }, Math.min(waitMs, 2000));
+                } else {
+                  ev.target.seekTo?.(Math.max(0, -waitMs / 1000), true);
+                  ev.target.playVideo?.();
+                }
                 blockCheckTimer = window.setTimeout(() => {
                   const st = ev.target.getPlayerState?.();
                   if (st !== 1 && st !== 3 && stateRef.current.playing) {
                     setAutoplayBlocked(true);
                   }
-                }, 1600);
+                }, 2200);
               }
             },
             onStateChange: (ev: { data: number; target: YtPlayerLike }) => {
               if (ev.data === 0) onEndedRef.current();
               if (ev.data === 1) {
                 setAutoplayBlocked(false);
-                // Compensate for YouTube buffer-startup latency so all peers hit the exact same beat
-                const st = stateRef.current;
-                if (st.playing && !st.playlistId) {
+                // Post-buffer phase lock so multiple devices in the same room hit the exact beat
+                window.setTimeout(() => {
+                  const st = stateRef.current;
+                  if (!st.playing || st.playlistId || !playerRef.current) return;
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
                   const actualSec = ev.target.getCurrentTime?.();
-                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.35) {
-                    ev.target.seekTo?.(expectedSec, true);
+                  if (typeof actualSec !== 'number') return;
+                  const drift = actualSec - expectedSec;
+                  if (Math.abs(drift) > 0.3) {
+                    ev.target.seekTo?.(expectedSec + 0.14, true);
+                  } else if (Math.abs(drift) > 0.04 && ev.target.setPlaybackRate) {
+                    ev.target.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
+                    const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
+                    window.setTimeout(() => ev.target.setPlaybackRate?.(1), catchupMs);
                   }
-                }
+                }, 200);
               }
             },
             onError: () => {
@@ -319,6 +336,7 @@ export default function ChatRadioBar({
       }
     };
 
+    let rateResetTimer: number | null = null;
     const driftTimer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
       const st = stateRef.current;
@@ -327,10 +345,17 @@ export default function ChatRadioBar({
       if (pState !== 1) return;
       const liveSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
       const actual = playerRef.current.getCurrentTime?.();
-      if (typeof actual === 'number' && Math.abs(actual - liveSec) > 0.6) {
-        playerRef.current.seekTo?.(liveSec, true);
+      if (typeof actual !== 'number') return;
+      const drift = actual - liveSec;
+      if (Math.abs(drift) > 0.3) {
+        playerRef.current.seekTo?.(liveSec + 0.14, true);
+      } else if (Math.abs(drift) > 0.04 && playerRef.current.setPlaybackRate) {
+        playerRef.current.setPlaybackRate(drift < 0 ? 1.25 : 0.75);
+        if (rateResetTimer) window.clearTimeout(rateResetTimer);
+        const catchupMs = Math.min(1200, Math.round((Math.abs(drift) / 0.25) * 1000));
+        rateResetTimer = window.setTimeout(() => playerRef.current?.setPlaybackRate?.(1), catchupMs);
       }
-    }, 5000);
+    }, 1000);
 
     document.addEventListener('visibilitychange', resyncOnReturn);
     window.addEventListener('pageshow', resyncOnReturn);
@@ -366,6 +391,7 @@ export default function ChatRadioBar({
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
       window.clearInterval(driftTimer);
+      if (rateResetTimer) window.clearTimeout(rateResetTimer);
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
       window.removeEventListener('focus', resyncOnReturn);
