@@ -984,7 +984,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         hasManagedToken = false;
       }
       if (!hasManagedToken) {
-        router.replace('/admin');
+        router.replace('/chat');
         return () => controller.abort();
       }
     }
@@ -1032,7 +1032,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           } catch {
             // Ignore storage restrictions.
           }
-          router.replace('/admin');
+          router.replace('/chat');
         } else {
           localStorage.removeItem('chatroom-token');
           onSessionInvalid?.();
@@ -2436,8 +2436,25 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     } catch {
       // Ignore storage restrictions.
     }
+    setContacts([]);
+    contactsRef.current = [];
+    setOnlineIds(new Set());
+    setMessages({});
+    setRooms([]);
+    roomsRef.current = [];
+    setRoomMessages({});
+    setSelectedId(null);
+    selectedIdRef.current = null;
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
+    setMinimizedChatIds([]);
+    loadedConversationIds.current.clear();
+    loadedRoomIds.current.clear();
+    seenMessageIdsRef.current.clear();
+    setRoomNotifications({});
     setManagedBotSession(false);
-    router.replace('/admin');
+    setSessionLoading(true);
+    router.replace('/chat');
   };
 
   async function openRoom(room: ChatRoomInfo) {
@@ -2690,7 +2707,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   }, []);
 
   const impersonateBotFromProfile = async (liveBotId: string) => {
-    if (!token || !user || !hasAdminAccess(user) || impersonatingBot) return;
+    if (!token || !user || impersonatingBot) return;
     setImpersonatingBot(true);
     setProfileError('');
     try {
@@ -4217,11 +4234,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             <button
               type="button"
               onClick={exitManagedBotSession}
-              aria-label="Return to admin"
-              title="Return to admin"
-              className="shrink-0 rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2 py-1 text-[10px] font-semibold text-[var(--text-primary)]"
+              aria-label="Back to my chat"
+              title="Switch back to your account"
+              className="shrink-0 rounded-full border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-1 text-[10px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
             >
-              Admin
+              Exit
             </button>
           </div>
         )}

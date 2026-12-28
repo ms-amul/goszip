@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
           timezone: bot.timezone,
           autoReplyEnabled: bot.autoReplyEnabled,
           online: isLiveBotOnline(bot),
+          canImpersonate: bot.ownerAdminId?.toString() === admin._id.toString(),
         }];
       }),
     }, { headers: { 'Cache-Control': 'no-store' } });

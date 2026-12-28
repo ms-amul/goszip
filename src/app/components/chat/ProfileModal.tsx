@@ -297,7 +297,7 @@ export default function ProfileModal({
                           <span>Message</span>
                         </button>
                       )}
-                      {!isOwn && hasAdminAccess(user) && profileDetails.isLiveBot && profileDetails.liveBotId && (
+                      {!isOwn && profileDetails.canImpersonateBot && profileDetails.liveBotId && (
                         <button
                           type="button"
                           onClick={() => {

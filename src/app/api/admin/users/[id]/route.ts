@@ -23,7 +23,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!mongoose.isValidObjectId(id)) return NextResponse.json({ error: 'Invalid account.' }, { status: 400 });
     await connectDB();
     const fullAccess = Boolean(getAdminForViewer(viewer));
-    const liveBot = fullAccess ? await LiveBot.findOne({ userId: id }).select('_id').lean() : null;
+    const liveBot = fullAccess ? await LiveBot.findOne({ userId: id }).select('_id ownerAdminId').lean() : null;
+    const canImpersonateBot = Boolean(liveBot && liveBot.ownerAdminId?.toString() === viewer._id.toString());
     const person = await User.findById(id).select('_id username role createdAt lastActive profileImage gender status bio badges dateOfBirth isGuest adminTweaked lastIpLocation +lastIp').lean() as {
       _id: mongoose.Types.ObjectId;
       username: string;
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       success: true,
       user: {
         id: person._id.toString(), username: person.username, role: person.role,
-        ...(fullAccess ? { isGuest, isLiveBot: Boolean(liveBot), liveBotId: liveBot?._id.toString() || null } : {}),
+        ...(fullAccess ? { isGuest, isLiveBot: Boolean(liveBot), canImpersonateBot, liveBotId: canImpersonateBot ? liveBot!._id.toString() : null } : {}),
         createdAt: person.createdAt, lastActive: person.lastActive,
         profileImage: person.profileImage || '', gender: person.gender || '', status: person.status || 'free', bio: person.bio || '', badges: person.badges || [],
         ...(fullAccess ? { age: computeAge(person.dateOfBirth), dateOfBirth: person.dateOfBirth || null } : {}),

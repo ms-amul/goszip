@@ -5,6 +5,7 @@ import { canViewIpInfo, hasAdminAccess } from '@/lib/badges';
 import { connectDB } from '@/lib/mongodb';
 import { computeAge, dateOnly } from '@/lib/profile';
 import { hasLocationDetails, lookupIpLocation, type IpLocationDetails } from '@/lib/networkInfo';
+import LiveBot from '@/models/LiveBot';
 import User from '@/models/User';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
     if (!person) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     const isSelf = person._id.toString() === current._id.toString();
+    const ownedBot = !isSelf
+      ? await LiveBot.findOne({ userId: id, ownerAdminId: current._id }).select('_id').lean()
+      : null;
     const dob = dateOnly(person.dateOfBirth);
     let privateNetwork: Record<string, unknown> = {};
     if (canViewIp) {
@@ -46,6 +50,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       profile: {
         id: person._id.toString(), username: person.username, role: person.role,
         isGuest: Boolean(person.isGuest),
+        ...(ownedBot ? { isLiveBot: true, canImpersonateBot: true, liveBotId: ownedBot._id.toString() } : {}),
         profileImage: person.profileImage || '', gender: person.gender || '', status: person.status || 'free', bio: person.bio || '', badges: person.badges || [],
         birthday: dob ? dob.slice(5) : null,
         age: computeAge(person.dateOfBirth),

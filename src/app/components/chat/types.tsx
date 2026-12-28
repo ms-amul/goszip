@@ -23,6 +23,7 @@ export interface Contact {
 export interface ProfileDetails extends ChatroomUser {
   isGuest?: boolean;
   isLiveBot?: boolean;
+  canImpersonateBot?: boolean;
   liveBotId?: string | null;
   createdAt?: string;
   lastActive?: string | null;

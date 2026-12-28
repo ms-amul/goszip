@@ -20,6 +20,7 @@ interface LiveBotAdminItem {
   timezone: string;
   autoReplyEnabled: boolean;
   online: boolean;
+  canImpersonate?: boolean;
 }
 
 interface LiveBotMessage {
@@ -415,9 +416,11 @@ export default function LiveBotsPanel({ token }: { token: string }) {
                     <KeyRound className="h-3.5 w-3.5" />
                     Set / reset password
                   </button>
-                  <button type="button" onClick={() => void goAsLiveBot(item)} disabled={Boolean(botBusyId)} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] disabled:opacity-50">
-                    {botBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Go
-                  </button>
+                  {item.canImpersonate && (
+                    <button type="button" onClick={() => void goAsLiveBot(item)} disabled={Boolean(botBusyId)} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] disabled:opacity-50">
+                      {botBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Go
+                    </button>
+                  )}
                   <button type="button" onClick={() => void deleteLiveBot(item)} disabled={Boolean(botBusyId)} aria-label={`Delete ${item.username}`} className="grid h-8 w-8 place-items-center rounded-[8px] border border-[var(--danger)]/30 text-[var(--danger)] disabled:opacity-50">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
