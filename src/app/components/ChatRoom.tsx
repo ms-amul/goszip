@@ -567,9 +567,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!contextKey || !user) return;
       const existing = radioByContext[contextKey];
       if (existing) {
-        const activeTrack = existing.queue[existing.index % Math.max(1, existing.queue.length)];
-        if (activeTrack) {
-          lastRadioItemRef.current[contextKey] = activeTrack.playlistId || activeTrack.videoId;
+        if (contextKey.startsWith('dm:')) {
+          const activeTrack = existing.queue[existing.index % Math.max(1, existing.queue.length)];
+          if (activeTrack) {
+            lastRadioItemRef.current[contextKey] = activeTrack.playlistId || activeTrack.videoId;
+          }
         }
         setRadioByContext(current => {
           const next = { ...current };
@@ -595,9 +597,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         return;
       }
       const now = getSyncNow();
-      const roomPool = [...LIVE_AUDIO_STATIONS, ...buildShuffledPlaylistQueue('room', 'all', 'all')];
+      const hindiFmStations = LIVE_AUDIO_STATIONS.filter(s => s.language === 'hindi');
+      const hindiRoomPlaylists = buildShuffledPlaylistQueue('room', 'all', 'hindi');
       emitRadioState(contextKey, {
-        queue: buildShuffledRadioQueue(roomPool, lastRadioItemRef.current[contextKey]),
+        queue: [...hindiFmStations, ...hindiRoomPlaylists],
         index: 0,
         playing: true,
         startedAt: now,
@@ -614,6 +617,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       const current = radioByContext[contextKey];
       if (!current || !current.queue.length) return;
       const now = getSyncNow();
+      // Guard against duplicate advances from multiple peers when a song ends simultaneously
+      if (now - current.updatedAt < 6000) return;
       const nextIndex = (current.index + 1) % current.queue.length;
       const baseQueue =
         nextIndex === 0
@@ -621,7 +626,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               current.queue,
               current.queue[current.index]?.playlistId || current.queue[current.index]?.videoId
             ).map(tr =>
-              tr.playlistId ? { ...tr, playlistIndex: Math.floor(Math.random() * 12) } : tr
+              tr.playlistId ? { ...tr, playlistIndex: Math.floor(Math.random() * 24) } : tr
             )
           : current.queue;
       emitRadioState(contextKey, {

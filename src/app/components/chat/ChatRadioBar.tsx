@@ -93,6 +93,7 @@ export default function ChatRadioBar({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
+  const [liveStreamMeta, setLiveStreamMeta] = useState<{ streamUrl: string; title: string; artist: string } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YtPlayerLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -103,6 +104,7 @@ export default function ChatRadioBar({
   const prevListeningRef = useRef(listening);
   const elapsedSecRef = useRef(elapsedSec);
   const liveVideoIdRef = useRef<string | undefined>(undefined);
+  const settledPlaylistVidRef = useRef<{ key: string; videoId: string } | null>(null);
   const resumeSnapshotRef = useRef<{
     updatedAt: number;
     videoId?: string;
@@ -150,6 +152,46 @@ export default function ChatRadioBar({
       needsInitialSyncRef.current = true;
     }
   }, [currentTrack?.playlistIndex, listening, uiOnly]);
+
+  // Fetch live Now-Playing song title for AzuraCast / Mixify FM streams
+  useEffect(() => {
+    if (uiOnly || !streamUrl || !listening || !state.playing) return;
+    const match = streamUrl.match(/^https:\/\/server\.mixify\.in\/listen\/([^/]+)\//i);
+    if (!match?.[1]) return;
+    const shortcode = match[1];
+    let cancelled = false;
+    let timer: number | null = null;
+
+    const pollNowPlaying = () => {
+      void fetch(`https://server.mixify.in/api/nowplaying/${encodeURIComponent(shortcode)}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then((data: { now_playing?: { remaining?: number; song?: { title?: string; artist?: string } } } | null) => {
+          if (cancelled) return;
+          const song = data?.now_playing?.song;
+          if (song?.title) {
+            setLiveStreamMeta({
+              streamUrl,
+              title: song.title,
+              artist: song.artist || '',
+            });
+          }
+          const remainingSec = typeof data?.now_playing?.remaining === 'number' ? data.now_playing.remaining : 20;
+          const nextMs = Math.min(Math.max((remainingSec + 2) * 1000, 8000), 30000);
+          timer = window.setTimeout(pollNowPlaying, nextMs);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            timer = window.setTimeout(pollNowPlaying, 20000);
+          }
+        });
+    };
+
+    pollNowPlaying();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [listening, state.playing, streamUrl, uiOnly]);
 
   // Native DOM <audio> engine for HTTPS live streams (supports true Android/iOS background & lock-screen play)
   useEffect(() => {
@@ -337,6 +379,17 @@ export default function ChatRadioBar({
                   const vData = ev.target.getVideoData?.();
                   if (!vData?.video_id) return;
                   const vid = vData.video_id;
+                  if (playlistId && ev.data === 1 && stateRef.current.queue.length > 1) {
+                    const slotKey = `${stateRef.current.index}:${playlistId}:${stateRef.current.updatedAt}`;
+                    if (!settledPlaylistVidRef.current || settledPlaylistVidRef.current.key !== slotKey) {
+                      settledPlaylistVidRef.current = { key: slotKey, videoId: vid };
+                    } else if (settledPlaylistVidRef.current.videoId !== vid) {
+                      // Song inside this playlist finished and YouTube moved to next track -> advance to next shuffled playlist slot
+                      settledPlaylistVidRef.current = null;
+                      onEndedRef.current();
+                      return;
+                    }
+                  }
                   const cached = ytMetaCache.get(vid);
                   const title = vData.title || cached?.title || '';
                   const author = vData.author || cached?.author || '';
@@ -438,9 +491,10 @@ export default function ChatRadioBar({
   }, []);
 
   const displayVideoId = (!streamUrl && liveVideoMeta?.videoId) || currentTrack?.videoId || '';
+  const activeStreamMeta = streamUrl && liveStreamMeta?.streamUrl === streamUrl ? liveStreamMeta : null;
   const compactMeta = formatCompactSongMeta(
-    !streamUrl && liveVideoMeta?.title ? liveVideoMeta.title : '',
-    !streamUrl && liveVideoMeta?.author ? liveVideoMeta.author : '',
+    activeStreamMeta ? activeStreamMeta.title : !streamUrl && liveVideoMeta?.title ? liveVideoMeta.title : '',
+    activeStreamMeta ? activeStreamMeta.artist : !streamUrl && liveVideoMeta?.author ? liveVideoMeta.author : '',
     currentTrack?.title || '',
     currentTrack?.artist || ''
   );

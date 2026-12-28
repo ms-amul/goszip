@@ -85,6 +85,18 @@ function buildDeduplicatedCatalogTracks(): RadioTrack[] {
       seen.add(tr.id);
       tracks.push(mapConfigTrack(tr, primaryMood, primaryLang));
     }
+    if (pl.tracks.length === 0 && pl.youtubePlaylistId) {
+      tracks.push({
+        videoId: 'jfKfPfyJRdk',
+        title: pl.name,
+        artist: pl.description || 'Official YouTube Playlist',
+        durationSec: 0,
+        mood: primaryMood,
+        language: primaryLang,
+        playlistId: pl.youtubePlaylistId,
+        playlistIndex: Math.floor(Math.random() * 12),
+      });
+    }
   }
   return tracks.length > 0 ? tracks : LIVE_AUDIO_STATIONS;
 }
@@ -112,21 +124,26 @@ export function getTracksForPlaylistId(playlistId: string): RadioTrack[] {
   return pl.tracks.map(t => mapConfigTrack(t, primaryMood, primaryLang));
 }
 
-export function buildShuffledRadioQueue(
-  tracks: RadioTrack[] = BOLLYWOOD_TOP_PLAYLIST,
-  avoidFirstVideoId?: string | null
-): RadioTrack[] {
-  // Deduplicate by playlistId (when playlist-backed) or normalized videoId
-  const uniqueMap = new Map<string, RadioTrack>();
-  for (const tr of tracks) {
-    const key = tr.playlistId ? `pl:${tr.playlistId}` : tr.videoId.trim();
-    if (key && !uniqueMap.has(key)) uniqueMap.set(key, tr);
-  }
-  const copy = [...uniqueMap.values()];
+function fisherYatesShuffle<T>(items: T[]): T[] {
+  const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
+  return copy;
+}
+
+export function buildShuffledRadioQueue(
+  tracks: RadioTrack[] = BOLLYWOOD_TOP_PLAYLIST,
+  avoidFirstVideoId?: string | null
+): RadioTrack[] {
+  // Deduplicate by (playlistId + playlistIndex) when playlist-backed, or normalized videoId
+  const uniqueMap = new Map<string, RadioTrack>();
+  for (const tr of tracks) {
+    const key = tr.playlistId ? `pl:${tr.playlistId}:${tr.playlistIndex ?? 0}` : tr.videoId.trim();
+    if (key && !uniqueMap.has(key)) uniqueMap.set(key, tr);
+  }
+  const copy = fisherYatesShuffle([...uniqueMap.values()]);
   if (avoidFirstVideoId && copy.length > 1 && (copy[0].playlistId || copy[0].videoId) === avoidFirstVideoId) {
     const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1));
     [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
@@ -143,40 +160,74 @@ export function buildShuffledPlaylistQueue(
   let matching = getPlaylistsForContext(context, {
     mood: mood === 'all' ? undefined : mood,
     language: language === 'all' ? undefined : language,
-  }).filter(pl => Boolean(pl.youtubePlaylistId));
+  }).filter(pl => Boolean(pl.youtubePlaylistId) || pl.tracks.length > 0);
 
   if (matching.length === 0 && language !== 'all') {
-    matching = getPlaylistsForContext(context, { language }).filter(pl => Boolean(pl.youtubePlaylistId));
+    matching = getPlaylistsForContext(context, { language }).filter(
+      pl => Boolean(pl.youtubePlaylistId) || pl.tracks.length > 0
+    );
   }
   if (matching.length === 0) {
-    matching = getPlaylistsForContext(context).filter(pl => Boolean(pl.youtubePlaylistId));
+    matching = getPlaylistsForContext(context).filter(pl => Boolean(pl.youtubePlaylistId) || pl.tracks.length > 0);
   }
 
-  const copy = [...matching];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-
-  if (avoidFirstPlaylistId && copy.length > 1 && copy[0].youtubePlaylistId === avoidFirstPlaylistId) {
-    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1));
-    [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
-  }
-
-  if (copy.length === 0) {
+  if (matching.length === 0) {
     return buildFilteredRadioQueue(mood, language);
   }
 
-  return copy.map(pl => ({
-    videoId: 'jfKfPfyJRdk',
-    title: pl.name,
-    artist: pl.description || 'Official YouTube Playlist',
-    durationSec: 0,
-    mood: (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>,
-    language: (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>,
-    playlistId: pl.youtubePlaylistId,
-    playlistIndex: Math.floor(Math.random() * 12),
-  }));
+  // Build interleaved slots across matching playlists and their songs so playback shuffles
+  // both between playlists and across song positions within each playlist.
+  const slots: RadioTrack[] = [];
+  const slotsPerPlaylist = matching.length > 1 ? 3 : 1;
+
+  for (const pl of matching) {
+    const pMood = (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>;
+    const pLang = (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>;
+    if (pl.tracks.length > 0) {
+      for (const tr of pl.tracks) {
+        slots.push(mapConfigTrack(tr, pMood, pLang));
+      }
+    }
+    if (pl.youtubePlaylistId) {
+      const pickedIndices = fisherYatesShuffle(Array.from({ length: 24 }, (_, idx) => idx)).slice(0, slotsPerPlaylist);
+      for (const pIdx of pickedIndices) {
+        slots.push({
+          videoId: 'jfKfPfyJRdk',
+          title: pl.name,
+          artist: pl.description || 'Official YouTube Playlist',
+          durationSec: 0,
+          mood: pMood,
+          language: pLang,
+          playlistId: pl.youtubePlaylistId,
+          playlistIndex: pIdx,
+        });
+      }
+    }
+  }
+
+  const shuffled = fisherYatesShuffle(slots);
+  // Avoid two consecutive slots from the exact same playlist when multiple playlists exist
+  if (matching.length > 1) {
+    for (let i = 1; i < shuffled.length; i += 1) {
+      if (shuffled[i].playlistId && shuffled[i].playlistId === shuffled[i - 1].playlistId) {
+        const swapIdx = shuffled.findIndex(
+          (cand, idx) => idx > i && cand.playlistId !== shuffled[i - 1].playlistId
+        );
+        if (swapIdx !== -1) {
+          [shuffled[i], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[i]];
+        }
+      }
+    }
+  }
+
+  if (avoidFirstPlaylistId && shuffled.length > 1 && shuffled[0].playlistId === avoidFirstPlaylistId) {
+    const swapIdx = shuffled.findIndex(cand => cand.playlistId !== avoidFirstPlaylistId);
+    if (swapIdx > 0) {
+      [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+    }
+  }
+
+  return shuffled;
 }
 
 export function buildFilteredRadioQueue(mood: RadioMood, language: RadioLanguage): RadioTrack[] {
