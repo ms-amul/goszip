@@ -492,6 +492,9 @@ textarea:focus-visible {
   animation-play-state: paused;
   opacity: 0.35 !important;
 }
+html[data-theme="light"] .radio-gif-thumb {
+  filter: invert(1) hue-rotate(180deg) saturate(1.2);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

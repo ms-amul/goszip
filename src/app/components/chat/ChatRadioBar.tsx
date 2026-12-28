@@ -453,10 +453,10 @@ export default function ChatRadioBar({
       />
       {!headless && (
         <div
-          className={`ios-glass-tile relative overflow-hidden bg-[var(--surface-primary)] px-2.5 py-1 ${
+          className={`relative overflow-hidden bg-[var(--surface-primary)] px-2.5 py-1 shadow-none ${
             merged
               ? 'w-full rounded-t-[13px] rounded-b-none border border-b border-[var(--glass-border)]'
-              : 'mx-auto max-w-md rounded-lg border border-[var(--accent-border)] shadow-lg'
+              : 'mx-auto max-w-md rounded-lg border border-[var(--accent-border)]'
           }`}
         >
           <div
@@ -487,7 +487,7 @@ export default function ChatRadioBar({
                 alt=""
                 loading="eager"
                 decoding="async"
-                className="h-full w-full object-cover"
+                className="radio-gif-thumb h-full w-full object-cover"
               />
             </div>
 
