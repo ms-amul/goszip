@@ -193,8 +193,9 @@ export default function ChatRadioBar({
       const seekSec = state.playing
         ? Math.max(0, (getSyncNow() - state.startedAt) / 1000)
         : state.pausedAtSec || 0;
-      const playlistId = state.playlistId || '';
-      const applyKey = `${playlistId}:${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
+      const playlistId = currentTrack.playlistId || state.playlistId || '';
+      const playlistIndex = currentTrack.playlistIndex ?? 0;
+      const applyKey = `${playlistId}:${playlistIndex}:${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
 
       if (!playerRef.current) {
         const hostEl = document.createElement('div');
@@ -210,7 +211,9 @@ export default function ChatRadioBar({
             playsinline: 1,
             rel: 0,
             ...(typeof window !== 'undefined' ? { origin: window.location.origin } : {}),
-            ...(playlistId ? { listType: 'playlist', list: playlistId, loop: 1 } : { start: Math.floor(seekSec) }),
+            ...(playlistId
+              ? { listType: 'playlist', list: playlistId, index: playlistIndex, loop: 1 }
+              : { start: Math.floor(seekSec) }),
           },
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
@@ -218,7 +221,15 @@ export default function ChatRadioBar({
               ev.target.unMute?.();
               if (stateRef.current.playing) {
                 const waitMs = stateRef.current.startedAt - getSyncNow();
-                if (waitMs > 40) {
+                if (playlistId) {
+                  if (waitMs > 40) {
+                    window.setTimeout(() => {
+                      if (stateRef.current.playing) ev.target.playVideo?.();
+                    }, Math.min(waitMs, 1500));
+                  } else {
+                    ev.target.playVideo?.();
+                  }
+                } else if (waitMs > 40) {
                   ev.target.seekTo?.(0, true);
                   ev.target.pauseVideo?.();
                   window.setTimeout(() => {
@@ -233,7 +244,7 @@ export default function ChatRadioBar({
                   if (st !== 1 && st !== 3 && stateRef.current.playing) {
                     setAutoplayBlocked(true);
                   }
-                }, 2200);
+                }, 2600);
               }
             },
             onStateChange: (ev: { data: number; target: YtPlayerLike }) => {
@@ -278,7 +289,8 @@ export default function ChatRadioBar({
                 // Single startup phase lock after initial buffer (never re-triggers on subsequent PLAYING events)
                 window.setTimeout(() => {
                   const st = stateRef.current;
-                  if (!st.playing || st.playlistId || !playerRef.current) return;
+                  const activeTr = st.queue[st.index % Math.max(1, st.queue.length)];
+                  if (!st.playing || st.playlistId || activeTr?.playlistId || !playerRef.current) return;
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
                   const actualSec = ev.target.getCurrentTime?.();
                   if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.55) {
@@ -303,7 +315,12 @@ export default function ChatRadioBar({
           playerRef.current.unMute?.();
           playerRef.current.setVolume?.(85);
           if (playlistId && playerRef.current.loadPlaylist) {
-            playerRef.current.loadPlaylist({ list: playlistId, listType: 'playlist', startSeconds: Math.floor(seekSec) });
+            playerRef.current.loadPlaylist({
+              list: playlistId,
+              listType: 'playlist',
+              index: playlistIndex,
+              startSeconds: Math.floor(seekSec),
+            });
           } else {
             playerRef.current.loadVideoById?.({
               videoId: currentTrack.videoId,
@@ -368,7 +385,8 @@ export default function ChatRadioBar({
         : st.pausedAtSec || 0;
       setElapsedSec(Math.min(track.durationSec, liveSec));
       if (!st.playing) return;
-      if (!st.playlistId && track.durationSec > 0 && liveSec >= track.durationSec) {
+      const hasPlaylist = Boolean(st.playlistId || track.playlistId);
+      if (!hasPlaylist && track.durationSec > 0 && liveSec >= track.durationSec) {
         onEndedRef.current();
         return;
       }
@@ -377,7 +395,7 @@ export default function ChatRadioBar({
         return;
       }
       if (playerRef.current) {
-        if (!st.playlistId) {
+        if (!hasPlaylist) {
           const actual = playerRef.current.getCurrentTime?.();
           if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.9) {
             playerRef.current.seekTo?.(liveSec + 0.12, true);
@@ -393,7 +411,8 @@ export default function ChatRadioBar({
     const driftTimer = window.setInterval(() => {
       if (document.visibilityState === 'hidden' || !listening) return;
       const st = stateRef.current;
-      if (!st.playing || st.playlistId || !playerRef.current) return;
+      const activeTr = st.queue[st.index % Math.max(1, st.queue.length)];
+      if (!st.playing || st.playlistId || activeTr?.playlistId || !playerRef.current) return;
       const pState = playerRef.current.getPlayerState?.();
       if (pState !== 1) return;
       const liveSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);

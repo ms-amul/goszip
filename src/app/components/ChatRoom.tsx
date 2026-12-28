@@ -45,10 +45,10 @@ import {
   writeCachedSiteTheme,
   type SiteThemeConfig,
 } from '@/lib/siteTheme';
-import { getPlaylistById, getPlaylistsForContext } from '@/lib/musicPlaylists';
+import { getPlaylistById } from '@/lib/musicPlaylists';
 import {
   LIVE_AUDIO_STATIONS,
-  buildFilteredRadioQueue,
+  buildShuffledPlaylistQueue,
   buildShuffledRadioQueue,
   getTracksForPlaylistId,
   type RadioLanguage,
@@ -513,31 +513,15 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!contextKey || !user) return;
       const now = getSyncNow();
       const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
-      const matching = getPlaylistsForContext('personal', {
-        mood: mood === 'all' ? undefined : mood,
-        language: language === 'all' ? undefined : language,
-      });
-      const officialPl = matching.find(p => Boolean(p.youtubePlaylistId));
+      const queue = buildShuffledPlaylistQueue('personal', mood, language);
       emitRadioState(contextKey, {
-        queue: officialPl
-          ? [
-              {
-                videoId: 'jfKfPfyJRdk',
-                title: officialPl.name,
-                artist: officialPl.description || 'Official YouTube Playlist',
-                durationSec: 0,
-                mood: 'chill',
-                language: 'hindi',
-              },
-            ]
-          : buildFilteredRadioQueue(mood, language),
+        queue,
         index: 0,
         playing: true,
         startedAt: startAt,
         pausedAtSec: 0,
         hostUsername: user.username,
         updatedAt: now,
-        ...(officialPl?.youtubePlaylistId ? { playlistId: officialPl.youtubePlaylistId } : {}),
       });
     },
     [emitRadioState, user]
@@ -617,10 +601,18 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!current || !current.queue.length) return;
       const now = getSyncNow();
       const nextIndex = (current.index + 1) % current.queue.length;
-      const nextQueue = nextIndex === 0 ? buildShuffledRadioQueue(current.queue) : current.queue;
+      const baseQueue =
+        nextIndex === 0
+          ? buildShuffledRadioQueue(
+              current.queue,
+              current.queue[current.index]?.playlistId || current.queue[current.index]?.videoId
+            ).map(tr =>
+              tr.playlistId ? { ...tr, playlistIndex: Math.floor(Math.random() * 12) } : tr
+            )
+          : current.queue;
       emitRadioState(contextKey, {
         ...current,
-        queue: nextQueue,
+        queue: baseQueue,
         index: nextIndex,
         playing: true,
         startedAt: now,

@@ -43,8 +43,8 @@
   "playlists": [
     {
       "id": "bollywood-trending",
-      "name": "Bollywood Hitlist",
-      "description": "Official YouTube Music trending Hindi hits",
+      "name": "Most Viewed Bollywood Hits",
+      "description": "T-Series Top 150 most viewed Bollywood songs",
       "category": "trending",
       "language": ["Hindi"],
       "moods": ["energetic", "happy", "party"],
@@ -52,8 +52,8 @@
       "enabled": true,
       "shuffle": true,
       "order": 1,
-      "tags": ["official", "trending"],
-      "youtubePlaylistId": "PL4fGSI1pDJn60r0nQqs6TqP-Tq6238bV9"
+      "tags": ["official", "trending", "most-viewed"],
+      "youtubePlaylistId": "PL9bw4S5ePsEGrOA88bJtxgfKaN2HPhkNS"
     },
     {
       "id": "bollywood-90s-romantic",
@@ -126,6 +126,48 @@
       "youtubePlaylistId": "PLinVjP-aRmlsCFh7-yyQWRgZh8H9l84QZ"
     },
     {
+      "id": "hindi-timeless-soulful",
+      "name": "Timeless Hindi Melodies",
+      "description": "Best of Hindi soulful & timeless romantic songs",
+      "category": "romantic",
+      "language": ["Hindi"],
+      "moods": ["romantic", "chill", "nostalgic"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 7,
+      "tags": ["timeless", "soulful"],
+      "youtubePlaylistId": "PL-vSwE-4QS634rEKFVuav6csEOrtW28EO"
+    },
+    {
+      "id": "hindi-evergreen-lofi",
+      "name": "Bollywood Evergreen Lo-Fi",
+      "description": "Late-night Bollywood evergreen lo-fi vibes",
+      "category": "chill",
+      "language": ["Hindi"],
+      "moods": ["chill", "focus", "romantic", "nostalgic"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 8,
+      "tags": ["lofi", "evergreen"],
+      "youtubePlaylistId": "PLo8-65Nh5Uk_m1bsJCGK2RU01soNDquL4"
+    },
+    {
+      "id": "hindi-rahman-classics",
+      "name": "Timeless Bollywood Classics",
+      "description": "Sony Music India iconic A.R. Rahman & evergreen hits",
+      "category": "retro",
+      "language": ["Hindi"],
+      "moods": ["nostalgic", "happy", "energetic"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 9,
+      "tags": ["official", "timeless"],
+      "youtubePlaylistId": "PLHuHXHyLu7BGBcfcuinY6hjx6LvI-AWI4"
+    },
+    {
       "id": "telugu-latest-hits",
       "name": "Telugu Latest Hits",
       "description": "T-Series Telugu official jukebox & hits",
@@ -135,9 +177,93 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 7,
+      "order": 10,
       "tags": ["tollywood", "telugu"],
       "youtubePlaylistId": "PLTtJUIuknk90dYEaMflKmpnTwdUcrJCDr"
+    },
+    {
+      "id": "telugu-trending-mass",
+      "name": "Telugu Trending & Mass Beats",
+      "description": "Aditya Music top trending Telugu melodies & mass beats",
+      "category": "trending",
+      "language": ["Telugu"],
+      "moods": ["party", "energetic", "happy"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 11,
+      "tags": ["official", "trending", "telugu"],
+      "youtubePlaylistId": "PL0ZpYcTg19EFCUouXnvkeozCIH_7_cMPI"
+    },
+    {
+      "id": "telugu-romantic-melodies",
+      "name": "Telugu Romantic Melodies",
+      "description": "Aditya Music love melody & romantic Telugu songs",
+      "category": "romantic",
+      "language": ["Telugu"],
+      "moods": ["romantic", "happy", "chill"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 12,
+      "tags": ["official", "romantic", "telugu"],
+      "youtubePlaylistId": "PL0ZpYcTg19EHvGGoJbeIpC65BlaXOz4-U"
+    },
+    {
+      "id": "telugu-2000s-melodies",
+      "name": "Timeless 2000s Telugu Melodies",
+      "description": "Evergreen 2000s & 2010s Telugu hit melody songs",
+      "category": "romantic",
+      "language": ["Telugu"],
+      "moods": ["romantic", "nostalgic", "happy"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 13,
+      "tags": ["timeless", "melody", "telugu"],
+      "youtubePlaylistId": "PL4sNEU2Mgm6bNnbM-qKPmTwwDromFqpMQ"
+    },
+    {
+      "id": "telugu-90s-evergreen",
+      "name": "90s Evergreen Telugu Classics",
+      "description": "Mango Music all-time 90s Telugu evergreen melody hits",
+      "category": "retro",
+      "language": ["Telugu"],
+      "moods": ["nostalgic", "romantic", "chill"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 14,
+      "tags": ["official", "90s", "timeless"],
+      "youtubePlaylistId": "PL5HDCGtq1uZtGtAP1eTx34IATGVfHMelL"
+    },
+    {
+      "id": "telugu-party-dance",
+      "name": "Telugu Party & Dance Hits",
+      "description": "High-energy Telugu dance & party hits mix",
+      "category": "party",
+      "language": ["Telugu"],
+      "moods": ["party", "energetic", "happy"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 15,
+      "tags": ["party", "dance", "telugu"],
+      "youtubePlaylistId": "PLQ56vaftymdoZBDiHxspRgGbx6tSup0FE"
+    },
+    {
+      "id": "telugu-heartbreak-sad",
+      "name": "Telugu Heartbreak & Sad Hits",
+      "description": "Aditya Music soulful Telugu breakup & love failure songs",
+      "category": "sad",
+      "language": ["Telugu"],
+      "moods": ["sad", "nostalgic"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 16,
+      "tags": ["official", "sad", "telugu"],
+      "youtubePlaylistId": "PL0ZpYcTg19EG3qUDJc2-kRX9M2U8o6HQE"
     },
     {
       "id": "telugu-lofi-chill",
@@ -149,7 +275,7 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 8,
+      "order": 17,
       "tags": ["telugu", "lofi"],
       "youtubePlaylistId": "PLzmeulszA4Q3eGxUxhVn1h0hwtiObzfsT"
     },
@@ -163,7 +289,7 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 9,
+      "order": 18,
       "tags": ["tamil", "kollywood"],
       "youtubePlaylistId": "PLJKJ4EHc1hykF_yxnyvoWPf-nhclMPLiG"
     },
@@ -177,7 +303,7 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 10,
+      "order": 19,
       "tags": ["tamil", "lofi"],
       "youtubePlaylistId": "PLBYtTyeevqOxjeqsVWgWFynliRZvnlIp5"
     },
@@ -191,7 +317,7 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 11,
+      "order": 20,
       "tags": ["lofi", "focus"],
       "youtubePlaylistId": "PL6NdkXsPL07LBOz-XhgCJJGlI4jarMKzp"
     },
@@ -205,7 +331,7 @@
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 12,
+      "order": 21,
       "tags": ["lofi", "sleep"],
       "youtubePlaylistId": "PL6NdkXsPL07Iz7bAfbnSv9vcklf4OxPti"
     }

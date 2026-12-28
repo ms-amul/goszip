@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link2, Music2, Play, Radio, Sparkles } from 'lucide-react';
+import { Link2, Music2, Play, Radio, Sparkles, X } from 'lucide-react';
 import UserAvatar from '@/app/components/UserAvatar';
 import GlassDrawer from './GlassDrawer';
 import {
@@ -28,6 +28,44 @@ interface RadioPickerModalProps {
   onStartPlaylist?: (playlistId: string) => void;
   onStartCustom: (videoId: string | null, playlistId: string | null) => void;
   onClose: () => void;
+}
+
+const RECENT_PLAYLISTS_KEY = 'goszip-recent-radio-playlists-v1';
+const MAX_RECENT_PLAYLISTS = 6;
+
+interface RecentRadioPlaylist {
+  key: string;
+  url: string;
+  label: string;
+  videoId: string | null;
+  playlistId: string | null;
+}
+
+function readRecentPlaylists(): RecentRadioPlaylist[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_PLAYLISTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RecentRadioPlaylist =>
+          Boolean(item && typeof item.key === 'string' && typeof item.url === 'string' && (item.videoId || item.playlistId))
+      )
+      .slice(0, MAX_RECENT_PLAYLISTS);
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentPlaylists(items: RecentRadioPlaylist[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(RECENT_PLAYLISTS_KEY, JSON.stringify(items.slice(0, MAX_RECENT_PLAYLISTS)));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 const pfpAccentCache = new Map<string, string>();
@@ -90,27 +128,10 @@ export default function RadioPickerModal({
   myUser,
   partnerUser,
   onStartCurated,
-  onStartPlaylist,
   onStartCustom,
   onClose,
 }: RadioPickerModalProps) {
-  const [tab, setTab] = useState<'curated' | 'custom'>('curated');
-  const [mood, setMood] = useState<RadioMood>('all');
-  const [language, setLanguage] = useState<RadioLanguage>('all');
-  const [customUrl, setCustomUrl] = useState('');
-  const [customError, setCustomError] = useState('');
-  const [myExtracted, setMyExtracted] = useState<string | null>(null);
-  const [partnerExtracted, setPartnerExtracted] = useState<string | null>(null);
-
   const allPersonalPlaylists = useMemo(() => getPlaylistsForContext('personal'), []);
-
-  const availableMoods = useMemo(() => {
-    const present = new Set<string>();
-    for (const pl of allPersonalPlaylists) {
-      for (const m of pl.moods) present.add(m.toLowerCase());
-    }
-    return MUSIC_MOOD_OPTIONS.filter(opt => present.has(opt.id.toLowerCase()));
-  }, [allPersonalPlaylists]);
 
   const availableLanguages = useMemo(() => {
     const present = new Set<string>();
@@ -120,14 +141,39 @@ export default function RadioPickerModal({
     return MUSIC_LANGUAGE_OPTIONS.filter(lang => present.has(lang.toLowerCase()));
   }, [allPersonalPlaylists]);
 
-  const matchingPlaylists = useMemo(
+  const defaultLang = (availableLanguages[0]?.toLowerCase() || 'hindi') as RadioLanguage;
+  const [tab, setTab] = useState<'curated' | 'custom'>('curated');
+  const [mood, setMood] = useState<RadioMood>('all');
+  const [language, setLanguage] = useState<RadioLanguage>(defaultLang);
+  const [curatedError, setCuratedError] = useState('');
+  const [customUrl, setCustomUrl] = useState('');
+  const [customError, setCustomError] = useState('');
+  const [recentPlaylists, setRecentPlaylists] = useState<RecentRadioPlaylist[]>(() => readRecentPlaylists());
+  const [myExtracted, setMyExtracted] = useState<string | null>(null);
+  const [partnerExtracted, setPartnerExtracted] = useState<string | null>(null);
+
+  const playlistsForLanguage = useMemo(
     () =>
-      allPersonalPlaylists.filter(pl => {
-        if (mood !== 'all' && !pl.moods.some(m => m.toLowerCase() === mood)) return false;
-        if (language !== 'all' && !pl.language.some(l => l.toLowerCase() === language)) return false;
-        return true;
-      }),
-    [allPersonalPlaylists, language, mood]
+      allPersonalPlaylists.filter(pl =>
+        pl.language.some(l => l.toLowerCase() === language)
+      ),
+    [allPersonalPlaylists, language]
+  );
+
+  const availableMoods = useMemo(() => {
+    const present = new Set<string>();
+    for (const pl of playlistsForLanguage) {
+      for (const m of pl.moods) present.add(m.toLowerCase());
+    }
+    return MUSIC_MOOD_OPTIONS.filter(opt => present.has(opt.id.toLowerCase()));
+  }, [playlistsForLanguage]);
+
+  const matchingCount = useMemo(
+    () =>
+      playlistsForLanguage.filter(
+        pl => mood === 'all' || pl.moods.some(m => m.toLowerCase() === mood)
+      ).length,
+    [mood, playlistsForLanguage]
   );
 
   const partnerName = partnerUser?.username;
@@ -167,9 +213,45 @@ export default function RadioPickerModal({
 
   const hasValidCustom = Boolean(parsedCustom.videoId || parsedCustom.playlistId);
 
+  const saveRecentCustom = (url: string, videoId: string | null, playlistId: string | null) => {
+    const key = playlistId ? `pl:${playlistId}` : `vid:${videoId}`;
+    const fallbackLabel = playlistId ? `YouTube Playlist · ${playlistId.slice(0, 8)}…` : `YouTube Track · ${videoId}`;
+    const nextItem: RecentRadioPlaylist = {
+      key,
+      url,
+      label: fallbackLabel,
+      videoId,
+      playlistId,
+    };
+    setRecentPlaylists(prev => {
+      const updated = [nextItem, ...prev.filter(item => item.key !== key)].slice(0, MAX_RECENT_PLAYLISTS);
+      writeRecentPlaylists(updated);
+      return updated;
+    });
+    const oembedUrl = playlistId
+      ? `https://www.youtube.com/playlist?list=${playlistId}`
+      : `https://www.youtube.com/watch?v=${videoId}`;
+    void fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(oembedUrl)}&format=json`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: { title?: string } | null) => {
+        if (!data?.title) return;
+        setRecentPlaylists(prev => {
+          const updated = prev.map(item => (item.key === key ? { ...item, label: data.title || item.label } : item));
+          writeRecentPlaylists(updated);
+          return updated;
+        });
+      })
+      .catch(() => {});
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (tab === 'curated') {
+      if (!language || language === 'all') {
+        setCuratedError('Select at least one language.');
+        return;
+      }
+      setCuratedError('');
       onStartCurated(mood, language);
       return;
     }
@@ -177,6 +259,7 @@ export default function RadioPickerModal({
       setCustomError('Paste a valid YouTube video or playlist link.');
       return;
     }
+    saveRecentCustom(customUrl.trim(), parsedCustom.videoId, parsedCustom.playlistId);
     onStartCustom(parsedCustom.videoId, parsedCustom.playlistId);
   };
 
@@ -298,18 +381,6 @@ export default function RadioPickerModal({
                   Language
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    aria-pressed={language === 'all'}
-                    onClick={() => setLanguage('all')}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
-                      language === 'all'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                        : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    All
-                  </button>
                   {availableLanguages.map(lang => {
                     const val = lang.toLowerCase() as RadioLanguage;
                     const active = language === val;
@@ -318,7 +389,18 @@ export default function RadioPickerModal({
                         key={lang}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setLanguage(val)}
+                        onClick={() => {
+                          setLanguage(val);
+                          setCuratedError('');
+                          if (mood !== 'all') {
+                            const validForLang = allPersonalPlaylists.some(
+                              pl =>
+                                pl.language.some(l => l.toLowerCase() === val) &&
+                                pl.moods.some(m => m.toLowerCase() === mood)
+                            );
+                            if (!validForLang) setMood('all');
+                          }
+                        }}
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors active:scale-95 ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
@@ -332,47 +414,18 @@ export default function RadioPickerModal({
                 </div>
               </div>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                    Playlists ({matchingPlaylists.length})
-                  </span>
-                </div>
-                {matchingPlaylists.length === 0 ? (
-                  <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-2.5 text-center text-[11px] text-[var(--text-secondary)]">
-                    No playlists match those filters.
-                  </div>
-                ) : (
-                  <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
-                    {matchingPlaylists.map(pl => (
-                      <button
-                        key={pl.id}
-                        type="button"
-                        onClick={() => {
-                          if (onStartPlaylist) onStartPlaylist(pl.id);
-                          else onStartCurated(mood, language);
-                        }}
-                        className="group flex items-center justify-between gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 py-1.5 text-left transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] active:scale-[0.98]"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[11.5px] font-semibold leading-tight text-[var(--text-primary)]">
-                            {pl.name}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] leading-tight text-[var(--text-secondary)]">
-                            {pl.language[0]}
-                          </p>
-                        </div>
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)]">
-                          <Play className="h-2.5 w-2.5 fill-current" />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {curatedError && (
+                <p role="alert" className="text-[11px] font-medium text-[var(--danger)]">
+                  {curatedError}
+                </p>
+              )}
+
+              <p className="text-[10.5px] text-[var(--text-secondary)]">
+                Shuffles across {matchingCount} {language.charAt(0).toUpperCase() + language.slice(1)}{mood !== 'all' ? ` · ${mood}` : ''} playlist{matchingCount === 1 ? '' : 's'}
+              </p>
             </>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <label className="block">
                 <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-secondary)]">
                   YouTube playlist or video link
@@ -386,21 +439,16 @@ export default function RadioPickerModal({
                     if (customError) setCustomError('');
                   }}
                   placeholder="https://youtube.com/playlist?list=..."
-                  className="gz-accent-ring h-10 w-full rounded-xl border border-[var(--glass-border-strong)] bg-[var(--surface-secondary)] px-3 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                  className="gz-accent-ring h-9 w-full rounded-xl border border-[var(--glass-border-strong)] bg-[var(--surface-secondary)] px-3 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
                 />
               </label>
 
               {hasValidCustom && (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs">
-                  <Music2 className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[var(--text-primary)]">
-                      {parsedCustom.playlistId ? 'YouTube Playlist Ready' : 'YouTube Track Ready'}
-                    </p>
-                    <p className="truncate text-[10px] text-[var(--text-secondary)]">
-                      Plays audio-only in sync with {partnerName || 'your chat'}
-                    </p>
-                  </div>
+                <div className="flex items-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs">
+                  <Music2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                  <p className="truncate font-semibold text-[var(--text-primary)]">
+                    {parsedCustom.playlistId ? 'YouTube Playlist Ready' : 'YouTube Track Ready'}
+                  </p>
                 </div>
               )}
 
@@ -408,6 +456,52 @@ export default function RadioPickerModal({
                 <p role="alert" className="text-[11px] font-medium text-[var(--danger)]">
                   {customError}
                 </p>
+              )}
+
+              {recentPlaylists.length > 0 && (
+                <div>
+                  <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                    Recent Playlists
+                  </span>
+                  <div className="grid max-h-36 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                    {recentPlaylists.map(item => (
+                      <div
+                        key={item.key}
+                        className="flex items-center gap-1 rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2 py-1.5 transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            saveRecentCustom(item.url, item.videoId, item.playlistId);
+                            onStartCustom(item.videoId, item.playlistId);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        >
+                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)]">
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                          </span>
+                          <span className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
+                            {item.label}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.label}`}
+                          onClick={() => {
+                            setRecentPlaylists(prev => {
+                              const next = prev.filter(r => r.key !== item.key);
+                              writeRecentPlaylists(next);
+                              return next;
+                            });
+                          }}
+                          className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger)]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}
