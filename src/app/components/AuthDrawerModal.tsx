@@ -9,9 +9,6 @@ import {
   KeyRound,
   LoaderCircle,
   LockKeyhole,
-  LogIn,
-  Sparkles,
-  UserPlus,
   UserRound,
 } from 'lucide-react';
 import GlassDrawer from '@/app/components/chat/GlassDrawer';
@@ -32,10 +29,10 @@ interface AuthDrawerModalProps {
 
 type AuthMode = 'login' | 'signup' | 'guest' | 'bootstrap';
 
-const AUTH_TABS: Array<{ id: 'login' | 'signup' | 'guest'; label: string; icon: typeof LogIn }> = [
-  { id: 'login', label: 'Sign in', icon: LogIn },
-  { id: 'signup', label: 'Sign up', icon: UserPlus },
-  { id: 'guest', label: 'Guest', icon: Sparkles },
+const AUTH_TABS: Array<{ id: 'login' | 'signup' | 'guest'; label: string }> = [
+  { id: 'login', label: 'Sign in' },
+  { id: 'signup', label: 'Sign up' },
+  { id: 'guest', label: 'Guest' },
 ];
 
 const GENDER_OPTIONS = [
@@ -136,7 +133,6 @@ export default function AuthDrawerModal({
             className="grid grid-cols-3 gap-1 rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-1"
           >
             {AUTH_TABS.map(tab => {
-              const Icon = tab.icon;
               const active = mode === tab.id;
               return (
                 <button
@@ -147,13 +143,12 @@ export default function AuthDrawerModal({
                   onMouseEnter={tab.id === 'signup' ? () => void loadProfileImagePicker() : undefined}
                   onFocus={tab.id === 'signup' ? () => void loadProfileImagePicker() : undefined}
                   onClick={() => switchMode(tab.id)}
-                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors ${
+                  className={`inline-flex h-8 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-[var(--cta-bg)] text-[var(--cta-text)] shadow-sm'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
                 </button>
               );

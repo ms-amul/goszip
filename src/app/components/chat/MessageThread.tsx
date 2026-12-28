@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCheck, CornerUpLeft, EyeOff, Flag, Flame, Gamepad2, Link2, LoaderCircle, Mic, Play, Radio, Sparkles, Trash2, Zap } from 'lucide-react';
+import { ArrowUpRight, CornerUpLeft, EyeOff, Flag, Flame, Gamepad2, Link2, LoaderCircle, Mic, Play, Radio, Sparkles, Trash2, Zap } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import MemberBadges from '@/app/components/MemberBadges';
 import SmartImage from '@/app/components/SmartImage';
@@ -47,7 +47,6 @@ interface MessageThreadProps {
   onAutoDeleteGame?: (messageId: string) => void;
   reactionsByMessageId?: Record<string, Record<string, string[]>>;
   onToggleReaction?: (messageId: string, emoji: string) => void;
-  dmSeenAt?: string | null;
 }
 
 export function TypingIndicator({ typers, recordingNames = [] }: { typers: string[]; recordingNames?: string[] }) {
@@ -105,7 +104,6 @@ export default function MessageThread({
   onAutoDeleteGame,
   reactionsByMessageId,
   onToggleReaction,
-  dmSeenAt,
 }: MessageThreadProps) {
   const threadRef = useRef<HTMLDivElement>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -659,31 +657,28 @@ export default function MessageThread({
                           <a
                             href={standaloneOwnLink.href}
                             onClick={event => event.stopPropagation()}
-                            className="group mt-0.5 flex w-full max-w-[264px] items-center gap-2.5 rounded-xl border border-[var(--accent-border)] bg-gradient-to-br from-[var(--accent-soft-2)] via-[var(--surface-primary)] to-[var(--surface-secondary)] p-2.5 text-left no-underline shadow-sm transition-all hover:border-[var(--accent)]"
+                            className="group mt-0.5 inline-flex max-w-full items-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--surface-secondary)] px-2.5 py-1.5 text-left no-underline shadow-sm transition-colors hover:border-[var(--accent)]"
                           >
-                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--cta-bg)] text-[var(--cta-text)] shadow-sm">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[var(--cta-bg)] text-[var(--cta-text)]">
                               {standaloneOwnLink.isRadio ? (
-                                <Radio className="h-4 w-4" />
+                                <Radio className="h-3.5 w-3.5" />
                               ) : standaloneOwnLink.isLive ? (
-                                <Gamepad2 className="h-4 w-4" />
+                                <Gamepad2 className="h-3.5 w-3.5" />
                               ) : (
-                                <Link2 className="h-4 w-4" />
+                                <Link2 className="h-3.5 w-3.5" />
                               )}
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--accent-text)]">
-                                {standaloneOwnLink.kicker}
-                              </span>
-                              <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
+                              <span className="block truncate text-xs font-semibold leading-tight text-[var(--text-primary)]">
                                 {standaloneOwnLink.label}
                               </span>
-                              <span className="block truncate text-[10px] text-[var(--text-secondary)]">
+                              <span className="block truncate text-[10px] leading-tight text-[var(--text-secondary)]">
                                 {standaloneOwnLink.subtitle}
                               </span>
                             </span>
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--cta-bg)] px-2.5 py-1 text-[10px] font-semibold text-[var(--cta-text)] transition-transform group-hover:translate-x-0.5">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)] transition-transform group-hover:translate-x-0.5">
                               {standaloneOwnLink.cta}
-                              <ArrowUpRight className="h-3 w-3" />
+                              <ArrowUpRight className="h-2.5 w-2.5" />
                             </span>
                           </a>
                         );
@@ -775,12 +770,6 @@ export default function MessageThread({
                 </div>
                 <div className={`mb-0.5 flex shrink-0 items-center gap-1 text-[9px] leading-none ${mine ? 'sent-message-time' : 'text-[var(--text-muted)]'}`}>
                   <time>{new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
-                  {!inRoom && mine && itemIndex === items.length - 1 && dmSeenAt && (
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-text)]" title={`Seen at ${new Date(dmSeenAt).toLocaleTimeString()}`}>
-                      <CheckCheck className="h-3 w-3" />
-                      Seen
-                    </span>
-                  )}
                 </div>
               </div>
               {(() => {

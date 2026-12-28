@@ -31,7 +31,6 @@ interface DirectChatOverlayProps {
   activeAudioId: string | null;
   reactionsByMessageId?: Record<string, Record<string, string[]>>;
   onToggleReaction?: (messageId: string, emoji: string) => void;
-  dmSeenAt?: string | null;
   messageListRef: RefObject<HTMLDivElement | null>;
   bottomRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
@@ -74,7 +73,6 @@ export default function DirectChatOverlay({
   activeAudioId,
   reactionsByMessageId,
   onToggleReaction,
-  dmSeenAt,
   messageListRef,
   bottomRef,
   onScroll,
@@ -239,7 +237,6 @@ export default function DirectChatOverlay({
                   onAutoDeleteGame={onAutoDeleteGame}
                   reactionsByMessageId={reactionsByMessageId}
                   onToggleReaction={onToggleReaction}
-                  dmSeenAt={dmSeenAt}
                 />
                 <div ref={bottomRef} />
               </>

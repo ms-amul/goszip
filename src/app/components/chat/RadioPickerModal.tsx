@@ -219,15 +219,15 @@ export default function RadioPickerModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="relative z-[1] space-y-4 px-5 pb-5 pt-2">
+        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {tab === 'curated' ? (
             <>
               <div>
                 <span className="mb-2 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                   Mood
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {RADIO_MOOD_OPTIONS.map(opt => {
+                <div className="grid grid-cols-2 gap-2">
+                  {RADIO_MOOD_OPTIONS.map((opt, idx) => {
                     const active = mood === opt.value;
                     return (
                       <button
@@ -235,7 +235,9 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setMood(opt.value)}
-                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-transform active:scale-95 ${
+                        className={`flex items-center justify-center rounded-2xl border px-3 py-2 text-xs font-semibold transition-transform active:scale-95 ${
+                          idx === 0 ? 'col-span-2' : ''
+                        } ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]'
@@ -252,8 +254,8 @@ export default function RadioPickerModal({
                 <span className="mb-2 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                   Language
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {RADIO_LANGUAGE_OPTIONS.map(opt => {
+                <div className="grid grid-cols-2 gap-2">
+                  {RADIO_LANGUAGE_OPTIONS.map((opt, idx) => {
                     const active = language === opt.value;
                     return (
                       <button
@@ -261,7 +263,9 @@ export default function RadioPickerModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setLanguage(opt.value)}
-                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-transform active:scale-95 ${
+                        className={`flex items-center justify-center rounded-2xl border px-3 py-2 text-xs font-semibold transition-transform active:scale-95 ${
+                          idx === 0 ? 'col-span-2' : ''
+                        } ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-sm'
                             : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:border-[var(--glass-border-strong)] hover:text-[var(--text-primary)]'
@@ -274,12 +278,12 @@ export default function RadioPickerModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 py-2 text-[11px] text-[var(--text-secondary)]">
-                <span className="flex items-center gap-1.5">
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)]">
+                <span className="flex items-center gap-2">
                   <Disc3 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   <span>Audio-only · Auto-shuffled</span>
                 </span>
-                <span className="font-semibold text-[var(--accent-text)]">
+                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
                   Continuous ∞
                 </span>
               </div>

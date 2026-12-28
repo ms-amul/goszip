@@ -23,6 +23,7 @@ import type { ChatroomUser } from '@/app/components/AuthPanel';
 import UserAvatar from '@/app/components/UserAvatar';
 import type { Contact } from '@/app/components/chat/types';
 import { BOLLYWOOD_TOP_PLAYLIST, buildShuffledRadioQueue, type RadioTrack } from '@/lib/radioPlaylist';
+import { getSyncNow, recordServerTime } from '@/lib/syncClock';
 
 interface RadioState {
   kind: 'radio:state';
@@ -264,6 +265,7 @@ export default function RadioRoomWorkspace({
         } else if (msg.type === 'live:peer-left' && msg.socketId) {
           setPeers(curr => curr.filter(p => p.socketId !== msg.socketId));
         } else if (msg.type === 'watch:sync' && msg.payload?.kind === 'radio:state') {
+          if (typeof msg.serverNow === 'number') recordServerTime(msg.serverNow);
           const incoming = msg.payload as RadioState;
           setRadioState(prev =>
             !prev || incoming.updatedAt >= prev.updatedAt ? incoming : prev
@@ -299,7 +301,7 @@ export default function RadioRoomWorkspace({
   // Actions
   const handleStartRadio = useCallback(() => {
     const queue = buildShuffledRadioQueue(BOLLYWOOD_TOP_PLAYLIST);
-    const now = Date.now();
+    const now = getSyncNow();
     broadcastState({
       kind: 'radio:state',
       queue,
@@ -317,7 +319,7 @@ export default function RadioRoomWorkspace({
       handleStartRadio();
       return;
     }
-    const now = Date.now();
+    const now = getSyncNow();
     if (radioState.playing) {
       const currentPos = Math.max(0, (now - radioState.startedAt) / 1000);
       broadcastState({
@@ -339,7 +341,7 @@ export default function RadioRoomWorkspace({
   const handleSkip = useCallback(
     (delta: number) => {
       if (!radioState || !radioState.queue.length) return;
-      const now = Date.now();
+      const now = getSyncNow();
       const len = radioState.queue.length;
       const nextIndex = (radioState.index + delta + len) % len;
       broadcastState({
@@ -356,7 +358,7 @@ export default function RadioRoomWorkspace({
 
   const handleReshuffle = useCallback(() => {
     const queue = buildShuffledRadioQueue(BOLLYWOOD_TOP_PLAYLIST);
-    const now = Date.now();
+    const now = getSyncNow();
     broadcastState({
       kind: 'radio:state',
       queue,
@@ -417,7 +419,7 @@ export default function RadioRoomWorkspace({
       if (!YTPlayer) return;
 
       const seekSec = radioState?.playing
-        ? Math.max(0, (Date.now() - radioState.startedAt) / 1000)
+        ? Math.max(0, (getSyncNow() - radioState.startedAt) / 1000)
         : radioState?.pausedAtSec || 0;
       const applyKey = `${currentTrack.videoId}:${radioState?.playing ? '1' : '0'}:${radioState?.updatedAt}`;
 
@@ -452,6 +454,14 @@ export default function RadioRoomWorkspace({
               }
               if (ev.data === 1) {
                 setAutoplayBlocked(false);
+                const st = radioStateRef.current;
+                if (st?.playing) {
+                  const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
+                  const actualSec = (ev.target as unknown as { getCurrentTime?: () => number }).getCurrentTime?.();
+                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.35) {
+                    ev.target.seekTo?.(expectedSec, true);
+                  }
+                }
               }
             },
           },
@@ -501,12 +511,37 @@ export default function RadioRoomWorkspace({
     if (!currentTrack || !radioState) return;
     const updateTick = () => {
       const pos = radioState.playing
-        ? Math.max(0, (Date.now() - radioState.startedAt) / 1000)
+        ? Math.max(0, (getSyncNow() - radioState.startedAt) / 1000)
         : radioState.pausedAtSec;
       setElapsedSec(Math.min(currentTrack.durationSec, pos));
     };
     const initTimer = window.setTimeout(updateTick, 0);
     const timer = window.setInterval(updateTick, 500);
+
+    const resyncOnReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      const st = radioStateRef.current;
+      const track = st?.queue[st.index % Math.max(1, st.queue.length)];
+      if (!st || !track) return;
+      const liveSec = st.playing ? Math.max(0, (getSyncNow() - st.startedAt) / 1000) : st.pausedAtSec;
+      setElapsedSec(Math.min(track.durationSec, liveSec));
+      if (!st.playing) return;
+      if (track.durationSec > 0 && liveSec >= track.durationSec) {
+        handleSkip(1);
+        return;
+      }
+      if (playerRef.current) {
+        const actual = (playerRef.current as unknown as { getCurrentTime?: () => number }).getCurrentTime?.();
+        if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.35) {
+          playerRef.current.seekTo?.(liveSec, true);
+        }
+        playerRef.current.playVideo?.();
+      }
+    };
+
+    document.addEventListener('visibilitychange', resyncOnReturn);
+    window.addEventListener('pageshow', resyncOnReturn);
+    window.addEventListener('focus', resyncOnReturn);
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
@@ -534,6 +569,9 @@ export default function RadioRoomWorkspace({
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resyncOnReturn);
+      window.removeEventListener('pageshow', resyncOnReturn);
+      window.removeEventListener('focus', resyncOnReturn);
     };
   }, [currentTrack, handleSkip, handleTogglePlay, radioState]);
 

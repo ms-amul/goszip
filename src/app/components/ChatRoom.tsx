@@ -17,6 +17,7 @@ import { Menu, MessageCircle } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import { useThemePreference } from '@/app/components/ThemeProvider';
 import { hasAdminAccess, sortUsersByRank } from '@/lib/badges';
+import { getSyncNow, recordServerTime } from '@/lib/syncClock';
 import {
   getChatDraft,
   getMutedChatKeys,
@@ -276,7 +277,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const typingIdleTimerRef = useRef<number | null>(null);
   const typingTargetRef = useRef<{ kind: 'dm' | 'room'; id: string } | null>(null);
   const [reactionsByMessageId, setReactionsByMessageId] = useState<Record<string, Record<string, string[]>>>({});
-  const [dmSeenByPartner, setDmSeenByPartner] = useState<Record<string, string>>({});
   const [mutedChatKeys, setMutedChatKeys] = useState<Set<string>>(() => getMutedChatKeys());
   const mutedChatKeysRef = useRef(mutedChatKeys);
   mutedChatKeysRef.current = mutedChatKeys;
@@ -493,7 +493,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const startFilteredRadio = useCallback(
     (contextKey: string, mood: RadioMood, language: RadioLanguage) => {
       if (!contextKey || !user) return;
-      const now = Date.now();
+      const now = getSyncNow();
       emitRadioState(contextKey, {
         queue: buildFilteredRadioQueue(mood, language),
         index: 0,
@@ -510,7 +510,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const startCustomRadio = useCallback(
     (contextKey: string, videoId: string | null, playlistId: string | null) => {
       if (!contextKey || !user) return;
-      const now = Date.now();
+      const now = getSyncNow();
       emitRadioState(contextKey, {
         queue: [
           {
@@ -549,7 +549,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         setRadioPickerOpen(true);
         return;
       }
-      const now = Date.now();
+      const now = getSyncNow();
       emitRadioState(contextKey, {
         queue: [...LIVE_AUDIO_STATIONS, ...buildShuffledRadioQueue()],
         index: 0,
@@ -567,7 +567,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     (contextKey: string) => {
       const current = radioByContext[contextKey];
       if (!current || !current.queue.length) return;
-      const now = Date.now();
+      const now = getSyncNow();
       const nextIndex = (current.index + 1) % current.queue.length;
       const nextQueue = nextIndex === 0 ? buildShuffledRadioQueue(current.queue) : current.queue;
       emitRadioState(contextKey, {
@@ -827,14 +827,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     };
   }, [emitTyping, recordingState, stopTyping]);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    const socket = socketRef.current;
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'chat:read', partnerId: selectedId }));
-    }
-  }, [selectedId, activeMessages.length]);
-
   useEffect(
     () => () => {
       if (effectTimerRef.current) window.clearTimeout(effectTimerRef.current);
@@ -1093,7 +1085,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     ) => {
       if (!targetPeerId || selectedIdRef.current !== targetPeerId || !token || !user?.id) return;
       const syncId = sync.syncId || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const payload = { ...sync, syncId };
+      const payload = { ...sync, syncId, sentAt: getSyncNow() };
       dmYtSeenIdsRef.current.add(syncId);
 
       if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -1149,7 +1141,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         setYoutubePreview(null);
       } else if (action === 'play') {
         if (typeof sync.time === 'number') {
-          youtubeControlsRef.current?.seekTo(sync.time);
+          const transitSec = typeof sync.sentAt === 'number' ? Math.max(0, (getSyncNow() - sync.sentAt) / 1000) : 0;
+          youtubeControlsRef.current?.seekTo(sync.time + transitSec);
         }
         youtubeControlsRef.current?.play();
         setYoutubePlaying(true);
@@ -1160,7 +1153,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         youtubeControlsRef.current?.pause();
         setYoutubePlaying(false);
       } else if (action === 'seek' && typeof sync.time === 'number') {
-        youtubeControlsRef.current?.seekTo(sync.time);
+        const transitSec = typeof sync.sentAt === 'number' ? Math.max(0, (getSyncNow() - sync.sentAt) / 1000) : 0;
+        youtubeControlsRef.current?.seekTo(sync.time + transitSec);
       } else if (action === 'prev') {
         if (typeof sync.playlistIndex === 'number') {
           youtubeControlsRef.current?.playVideoAt(sync.playlistIndex);
@@ -1812,12 +1806,15 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               socket.send(JSON.stringify({ type: 'room:join', roomId: activeRoomIdRef.current }));
             }
             socket.send(JSON.stringify({ type: 'chat:active', userId: selectedIdRef.current || '' }));
+            socket.send(JSON.stringify({ type: 'time:ping', clientSentAt: Date.now() }));
             void syncActiveThread();
             void refreshPresence();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }));
             }, 30000);
+          } else if (message.type === 'time:pong' && typeof message.serverNow === 'number') {
+            recordServerTime(message.serverNow, typeof message.clientSentAt === 'number' ? message.clientSentAt : undefined);
           } else if (message.type === 'presence:list') {
             handlePresence(message.userIds || [], Array.isArray(message.roomOnlineCounts) ? message.roomOnlineCounts : undefined);
           } else if (message.type === 'users:sync') {
@@ -1903,6 +1900,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               current.map(r => (r.id === message.roomId ? { ...r, scribbleStatus: nextStatus } : r))
             );
           } else if (message.type === 'dm:youtube:sync' && typeof message.fromUserId === 'string' && message.sync && typeof message.sync === 'object') {
+            if (typeof message.serverNow === 'number') recordServerTime(message.serverNow);
             applyDmYoutubeSyncRef.current(message.fromUserId, message.sync as Record<string, unknown>);
           } else if (message.type === 'live:invite' && typeof message.roomCode === 'string') {
             const fromUsername = String(message.fromUsername || 'Someone');
@@ -1995,6 +1993,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           } else if (message.type === 'chat:unread') {
             handleUnread(message);
           } else if (message.type === 'chat:radio' && typeof message.fromUserId === 'string' && message.state) {
+            if (typeof message.serverNow === 'number') recordServerTime(message.serverNow);
             const key = `dm:${message.fromUserId}`;
             const incoming = message.state as ChatRadioState;
             setRadioByContext(current => {
@@ -2003,6 +2002,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               return { ...current, [key]: incoming };
             });
           } else if (message.type === 'room:radio' && typeof message.roomId === 'string' && message.state) {
+            if (typeof message.serverNow === 'number') recordServerTime(message.serverNow);
             const key = `room:${message.roomId}`;
             const incoming = message.state as ChatRadioState;
             setRadioByContext(current => {
@@ -2026,11 +2026,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               };
               return next;
             });
-          } else if (message.type === 'chat:read' && typeof message.readerId === 'string') {
-            setDmSeenByPartner(current => ({
-              ...current,
-              [message.readerId]: String(message.seenAt || new Date().toISOString()),
-            }));
           } else if (
             (message.type === 'chat:react' || message.type === 'room:react') &&
             typeof message.messageId === 'string' &&
@@ -4371,7 +4366,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             activeAudioId={activeAudioId}
             reactionsByMessageId={reactionsByMessageId}
             onToggleReaction={toggleMessageReaction}
-            dmSeenAt={dmSeenByPartner[selectedContact.id] || null}
             messageListRef={messageListRef}
             bottomRef={bottomRef}
             onScroll={handleMessageListScroll}

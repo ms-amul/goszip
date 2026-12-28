@@ -719,6 +719,15 @@ export async function GET(request: NextRequest) {
         return;
       }
 
+      if (message.type === 'time:ping') {
+        send(socket, {
+          type: 'time:pong',
+          clientSentAt: typeof message.clientSentAt === 'number' ? message.clientSentAt : 0,
+          serverNow: Date.now(),
+        });
+        return;
+      }
+
       if (
         message.type === 'dm:youtube:sync' &&
         typeof message.recipientId === 'string' &&
@@ -726,12 +735,14 @@ export async function GET(request: NextRequest) {
         message.sync &&
         typeof message.sync === 'object'
       ) {
+        const serverNow = Date.now();
         for (const peer of localPeers.values()) {
           if (peer.userId === message.recipientId) {
             send(peer.socket, {
               type: 'dm:youtube:sync',
               fromUserId: user.id,
               fromUsername: user.username,
+              serverNow,
               sync: message.sync,
             });
           }
@@ -746,11 +757,13 @@ export async function GET(request: NextRequest) {
         message.state &&
         typeof message.state === 'object'
       ) {
+        const serverNow = Date.now();
         for (const peer of localPeers.values()) {
           if (peer.userId === message.recipientId) {
             send(peer.socket, {
               type: 'chat:radio',
               fromUserId: user.id,
+              serverNow,
               state: message.state,
             });
           }
@@ -767,12 +780,14 @@ export async function GET(request: NextRequest) {
       ) {
         const peerSelf = localPeers.get(socketId);
         if (!peerSelf || !peerSelf.joinedRooms.has(message.roomId)) return;
+        const serverNow = Date.now();
         for (const [peerId, peer] of localPeers.entries()) {
           if (peerId !== socketId && peer.joinedRooms.has(message.roomId)) {
             send(peer.socket, {
               type: 'room:radio',
               roomId: message.roomId,
               fromUserId: user.id,
+              serverNow,
               state: message.state,
             });
           }
@@ -786,16 +801,6 @@ export async function GET(request: NextRequest) {
         for (const peer of localPeers.values()) {
           if (peer.userId === message.recipientId) {
             send(peer.socket, { type: 'chat:typing', userId: user.id, username: user.username, isTyping, mode });
-          }
-        }
-        return;
-      }
-
-      if (message.type === 'chat:read' && typeof message.partnerId === 'string' && mongoose.isValidObjectId(message.partnerId)) {
-        const seenAt = new Date().toISOString();
-        for (const peer of localPeers.values()) {
-          if (peer.userId === message.partnerId) {
-            send(peer.socket, { type: 'chat:read', readerId: user.id, seenAt });
           }
         }
         return;
@@ -986,6 +991,7 @@ export async function GET(request: NextRequest) {
       if (message.type === 'watch:sync' && typeof message.roomId === 'string' && message.sync) {
         const roomPeers = liveRooms.get(message.roomId);
         if (!roomPeers) return;
+        const serverNow = Date.now();
         for (const [peerSocketId] of roomPeers) {
           if (peerSocketId === socketId) continue;
           const target = localPeers.get(peerSocketId);
@@ -995,6 +1001,7 @@ export async function GET(request: NextRequest) {
               roomId: message.roomId,
               fromUserId: user.id,
               fromUsername: user.username,
+              serverNow,
               sync: message.sync,
             });
           }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import type { RadioTrack } from '@/lib/radioPlaylist';
+import { getSyncNow } from '@/lib/syncClock';
 
 export interface ChatRadioState {
   queue: RadioTrack[];
@@ -25,6 +26,7 @@ interface YtPlayerLike {
   mute?: () => void;
   unMute?: () => void;
   getPlayerState?: () => number;
+  getCurrentTime?: () => number;
   destroy?: () => void;
 }
 
@@ -154,7 +156,7 @@ export default function ChatRadioBar({
       if (!YTPlayer) return;
 
       const seekSec = state.playing
-        ? Math.max(0, (Date.now() - state.startedAt) / 1000)
+        ? Math.max(0, (getSyncNow() - state.startedAt) / 1000)
         : state.pausedAtSec || 0;
       const playlistId = state.playlistId || '';
       const applyKey = `${playlistId}:${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
@@ -190,9 +192,20 @@ export default function ChatRadioBar({
                 }, 1600);
               }
             },
-            onStateChange: (ev: { data: number }) => {
+            onStateChange: (ev: { data: number; target: YtPlayerLike }) => {
               if (ev.data === 0) onEndedRef.current();
-              if (ev.data === 1) setAutoplayBlocked(false);
+              if (ev.data === 1) {
+                setAutoplayBlocked(false);
+                // Compensate for YouTube buffer-startup latency so all peers hit the exact same beat
+                const st = stateRef.current;
+                if (st.playing && !st.playlistId) {
+                  const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
+                  const actualSec = ev.target.getCurrentTime?.();
+                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.35) {
+                    ev.target.seekTo?.(expectedSec, true);
+                  }
+                }
+              }
             },
             onError: () => {
               onEndedRef.current();
@@ -256,15 +269,64 @@ export default function ChatRadioBar({
     if (!currentTrack) return;
     const tick = () => {
       const pos = state.playing
-        ? Math.max(0, (Date.now() - state.startedAt) / 1000)
+        ? Math.max(0, (getSyncNow() - state.startedAt) / 1000)
         : state.pausedAtSec;
       setElapsedSec(Math.min(currentTrack.durationSec, pos));
     };
     const initTimer = window.setTimeout(tick, 0);
     const interval = window.setInterval(tick, 1000);
 
+    // Re-sync & resume playback immediately when returning from another tab or phone homescreen
+    const resyncOnReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      const st = stateRef.current;
+      const track = st.queue[st.index % Math.max(1, st.queue.length)];
+      if (!track) return;
+      const liveSec = st.playing
+        ? Math.max(0, (getSyncNow() - st.startedAt) / 1000)
+        : st.pausedAtSec || 0;
+      setElapsedSec(Math.min(track.durationSec, liveSec));
+      if (!st.playing) return;
+      if (!st.playlistId && track.durationSec > 0 && liveSec >= track.durationSec) {
+        onEndedRef.current();
+        return;
+      }
+      if (audioRef.current) {
+        if (mutedRef.current) audioRef.current.muted = true;
+        void audioRef.current.play().catch(() => setAutoplayBlocked(true));
+        return;
+      }
+      if (playerRef.current) {
+        if (!st.playlistId) {
+          const actual = playerRef.current.getCurrentTime?.();
+          if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.35) {
+            playerRef.current.seekTo?.(liveSec, true);
+          }
+        }
+        playerRef.current.playVideo?.();
+      }
+    };
+
+    const driftTimer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      const st = stateRef.current;
+      if (!st.playing || st.playlistId || !playerRef.current) return;
+      const pState = playerRef.current.getPlayerState?.();
+      if (pState !== 1) return;
+      const liveSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
+      const actual = playerRef.current.getCurrentTime?.();
+      if (typeof actual === 'number' && Math.abs(actual - liveSec) > 0.6) {
+        playerRef.current.seekTo?.(liveSec, true);
+      }
+    }, 5000);
+
+    document.addEventListener('visibilitychange', resyncOnReturn);
+    window.addEventListener('pageshow', resyncOnReturn);
+    window.addEventListener('focus', resyncOnReturn);
+
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
+        navigator.mediaSession.playbackState = state.playing ? 'playing' : 'paused';
         navigator.mediaSession.metadata = new MediaMetadata({
           title: currentTrack.title,
           artist: currentTrack.artist,
@@ -277,6 +339,7 @@ export default function ChatRadioBar({
             },
           ],
         });
+        navigator.mediaSession.setActionHandler('play', () => resyncOnReturn());
         navigator.mediaSession.setActionHandler('nexttrack', () => onEndedRef.current());
       } catch {
         // Ignore unsupported MediaSession
@@ -286,6 +349,10 @@ export default function ChatRadioBar({
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
+      window.clearInterval(driftTimer);
+      document.removeEventListener('visibilitychange', resyncOnReturn);
+      window.removeEventListener('pageshow', resyncOnReturn);
+      window.removeEventListener('focus', resyncOnReturn);
     };
   }, [currentTrack, state.pausedAtSec, state.playing, state.startedAt]);
 
