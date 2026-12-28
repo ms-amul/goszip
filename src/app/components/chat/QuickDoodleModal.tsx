@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Eraser, EyeOff, LoaderCircle, Pencil, Send, Undo2, X } from 'lucide-react';
+import { Eraser, EyeOff, LoaderCircle, Pencil, Send, Undo2 } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 
 interface QuickDoodleModalProps {
   onSendDoodle: (file: File, viewOnce: boolean) => Promise<void>;
@@ -113,43 +114,18 @@ export default function QuickDoodleModal({ onSendDoodle, onClose }: QuickDoodleM
   };
 
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget && !sending) onClose();
-      }}
+    <GlassDrawer
+      title="Quick Doodle"
+      eyebrow="Personal chat sketch"
+      ariaLabel="Quick Doodle"
+      closeDisabled={sending}
+      leading={
+        <span className="gz-accent-soft grid h-9 w-9 place-items-center rounded-xl border">
+          <Pencil className="h-4 w-4" />
+        </span>
+      }
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="doodle-modal-title"
-        className="profile-panel ios-glass-panel w-full rounded-t-3xl p-4 sm:max-w-md sm:rounded-3xl sm:p-5"
-      >
-        <header className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="gz-accent-soft grid h-9 w-9 place-items-center rounded-xl border">
-              <Pencil className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--gz-accent-3)]">
-                Personal chat sketch
-              </p>
-              <h2 id="doodle-modal-title" className="text-sm font-semibold text-[var(--foreground)]">
-                Quick Doodle
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={sending}
-            onClick={onClose}
-            aria-label="Close doodle pad"
-            className="rounded-xl border border-[var(--gz-border)] p-2 text-[var(--gz-muted)] hover:bg-[var(--gz-surface-2)] hover:text-[var(--foreground)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
 
         <canvas
           ref={canvasRef}
@@ -240,7 +216,6 @@ export default function QuickDoodleModal({ onSendDoodle, onClose }: QuickDoodleM
             {sending ? 'Sending…' : 'Send doodle'}
           </button>
         </div>
-      </section>
-    </div>
+    </GlassDrawer>
   );
 }

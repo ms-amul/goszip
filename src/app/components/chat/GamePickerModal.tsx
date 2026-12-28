@@ -22,8 +22,8 @@ import {
   Sparkles,
   Square,
   Vote,
-  X,
 } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import type { ChatGameKind } from '@/lib/games';
 
 interface GamePickerModalProps {
@@ -195,44 +195,19 @@ export default function GamePickerModal({ mode, onStartGame, onUploadGameAudio, 
   );
 
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title={audioGameOpen ? 'Record a voice clue' : truthsOpen ? 'Two Truths & a Lie' : pollOpen ? 'Create group poll' : 'Pick a live game'}
+      eyebrow={mode === 'dm' ? 'Personal chat arcade' : 'Room group games'}
+      ariaLabel={mode === 'dm' ? 'Challenge in chat' : 'Start a room game'}
+      maxWidthClass="sm:max-w-lg"
+      leading={
+        <span className="gz-accent-soft grid h-9 w-9 place-items-center rounded-xl border">
+          <Gamepad2 className="h-4.5 w-4.5" />
+        </span>
+      }
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="game-picker-title"
-        className="profile-panel ios-glass-panel max-h-[86dvh] w-full overflow-y-auto rounded-t-[16px] sm:max-w-lg sm:rounded-[14px]"
-      >
-        <header className="ios-glass-panel-header sticky top-0 z-10 flex items-center justify-between gap-3 bg-[var(--surface-primary)] px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="gz-accent-soft grid h-10 w-10 place-items-center rounded-[10px] border">
-              <Gamepad2 className="h-4.5 w-4.5" />
-            </span>
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                {mode === 'dm' ? 'Personal chat arcade' : 'Room group games'}
-              </p>
-              <h2 id="game-picker-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                {audioGameOpen ? 'Record a voice clue' : truthsOpen ? 'Two Truths & a Lie' : pollOpen ? 'Create group poll' : 'Pick a live game'}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close games"
-            className="rounded-xl border border-[var(--glass-border)] p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div className="p-5 sm:p-6">
+      <div className="space-y-4">
 
         {!pollOpen && !truthsOpen && !audioGameOpen ? (
           mode === 'dm' ? (
@@ -439,8 +414,7 @@ export default function GamePickerModal({ mode, onStartGame, onUploadGameAudio, 
             </div>
           </form>
         )}
-        </div>
-      </section>
-    </div>
+      </div>
+    </GlassDrawer>
   );
 }

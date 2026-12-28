@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Disc3, Link2, Music2, Play, Radio, Sparkles, X } from 'lucide-react';
+import { Disc3, Link2, Music2, Play, Radio, Sparkles } from 'lucide-react';
 import UserAvatar from '@/app/components/UserAvatar';
+import GlassDrawer from './GlassDrawer';
 import {
   RADIO_LANGUAGE_OPTIONS,
   RADIO_MOOD_OPTIONS,
@@ -146,73 +147,42 @@ export default function RadioPickerModal({
     onStartCustom(parsedCustom.videoId, parsedCustom.playlistId);
   };
 
+  const ambientBackground = `radial-gradient(circle at 12% 10%, color-mix(in srgb, ${myAccent} 24%, transparent) 0%, transparent 56%), radial-gradient(circle at 88% 92%, color-mix(in srgb, ${partnerAccent} 24%, transparent) 0%, transparent 58%)`;
+
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="radio-picker-title"
-        className="profile-panel ios-glass-panel relative w-full overflow-hidden rounded-t-3xl border border-[var(--glass-border-strong)] shadow-2xl sm:max-w-md sm:rounded-3xl"
-      >
-        {/* Zero-jitter CSS radial gradient mesh derived from both users' PFPs */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: `radial-gradient(circle at 12% 10%, color-mix(in srgb, ${myAccent} 24%, transparent) 0%, transparent 56%), radial-gradient(circle at 88% 92%, color-mix(in srgb, ${partnerAccent} 24%, transparent) 0%, transparent 58%)`,
-          }}
-        />
-
-        <header className="relative z-[1] flex items-center justify-between bg-transparent px-5 pb-2 pt-5">
-          <div className="flex items-center gap-3">
-            {myUser && partnerUser ? (
-              <div className="flex shrink-0 items-center -space-x-2">
-                <UserAvatar
-                  username={myUser.username}
-                  src={myUser.profileImage}
-                  gender={myUser.gender}
-                  size="sm"
-                  className="ring-2 ring-[var(--surface-primary)]"
-                />
-                <UserAvatar
-                  username={partnerUser.username}
-                  src={partnerUser.profileImage}
-                  gender={partnerUser.gender}
-                  size="sm"
-                  className="ring-2 ring-[var(--surface-primary)]"
-                />
-              </div>
-            ) : (
-              <span className="grid h-8 w-8 place-items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                <Radio className="h-4 w-4" />
-              </span>
-            )}
-            <div>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                {partnerName ? `Synced with ${partnerName}` : 'Synced Audio'}
-              </p>
-              <h2 id="radio-picker-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                Start Radio
-              </h2>
-            </div>
+    <GlassDrawer
+      title="Start Radio"
+      eyebrow={partnerName ? `Synced with ${partnerName}` : 'Synced Audio'}
+      ariaLabel="Start Radio"
+      ambientBackground={ambientBackground}
+      leading={
+        myUser && partnerUser ? (
+          <div className="flex shrink-0 items-center -space-x-2">
+            <UserAvatar
+              username={myUser.username}
+              src={myUser.profileImage}
+              gender={myUser.gender}
+              size="sm"
+              className="ring-2 ring-[var(--surface-primary)]"
+            />
+            <UserAvatar
+              username={partnerUser.username}
+              src={partnerUser.profileImage}
+              gender={partnerUser.gender}
+              size="sm"
+              className="ring-2 ring-[var(--surface-primary)]"
+            />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close radio picker"
-            className="grid h-7 w-7 place-items-center rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </header>
-
-        {/* Pill Navigation */}
-        <div className="relative z-[1] mt-3 px-5 pb-2">
+        ) : (
+          <span className="grid h-8 w-8 place-items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]">
+            <Radio className="h-4 w-4" />
+          </span>
+        )
+      }
+      onClose={onClose}
+    >
+      {/* Pill Navigation */}
+      <div className="pb-3">
           <div
             role="tablist"
             aria-label="Radio source"
@@ -363,7 +333,6 @@ export default function RadioPickerModal({
             <span>{tab === 'curated' ? 'Shuffle & Play' : 'Play Playlist'}</span>
           </button>
         </form>
-      </section>
-    </div>
+      </GlassDrawer>
   );
 }

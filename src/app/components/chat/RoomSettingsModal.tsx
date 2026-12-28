@@ -1,7 +1,8 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import MemberBadges from '@/app/components/MemberBadges';
 import UserAvatar from '@/app/components/UserAvatar';
 import { hasAdminAccess } from '@/lib/badges';
@@ -61,31 +62,14 @@ export default function RoomSettingsModal({
   onClose,
 }: RoomSettingsModalProps) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title={`#${selectedRoom.name} settings`}
+      eyebrow="Owner tools"
+      ariaLabel={`${selectedRoom.name} settings`}
+      maxWidthClass="sm:max-w-lg"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="room-settings-title"
-        className="profile-panel ios-glass-panel max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl sm:max-w-lg sm:rounded-3xl"
-      >
-        <header className="ios-glass-panel-header sticky top-0 z-10 flex items-center justify-between bg-[var(--surface-primary)] px-5 py-4">
-          <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-[var(--accent-text)]">Owner tools</p>
-            <h2 id="room-settings-title" className="text-sm font-semibold text-[var(--text-primary)]">
-              #{selectedRoom.name} settings
-            </h2>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]" aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <form onSubmit={onSubmit} className="space-y-4 p-5">
+      <form onSubmit={onSubmit} className="space-y-4">
           <fieldset>
             <legend className="mb-2 text-[11px] text-[var(--text-secondary)]">Room icon</legend>
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
@@ -270,8 +254,7 @@ export default function RoomSettingsModal({
           >
             {roomSettingsSaving ? 'Saving…' : 'Save room settings'}
           </button>
-        </form>
-      </section>
-    </div>
+      </form>
+    </GlassDrawer>
   );
 }

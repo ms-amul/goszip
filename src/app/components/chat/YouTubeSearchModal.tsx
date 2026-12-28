@@ -1,6 +1,7 @@
 'use client';
 
-import { Play, Search, X } from 'lucide-react';
+import { Play, Search } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import SmartImage from '@/app/components/SmartImage';
 import { parseYouTubeShare, type SharedYouTube } from './types';
 
@@ -36,30 +37,13 @@ export default function YouTubeSearchModal({
   };
 
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-[70] grid place-items-center p-4"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title="Find and share a video"
+      eyebrow="YouTube"
+      ariaLabel="Find and share a video"
+      maxWidthClass="sm:max-w-lg"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="youtube-search-title"
-        className="profile-panel ios-glass-panel w-full max-w-lg rounded-3xl p-5 sm:p-6"
-      >
-        <header className="mb-5 flex items-center justify-between">
-          <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[.17em] text-red-500">YouTube</p>
-            <h2 id="youtube-search-title" className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
-              Find and share a video
-            </h2>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]" aria-label="Close YouTube search">
-            <X className="h-4 w-4" />
-          </button>
-        </header>
 
         <label className="mb-2 block text-[11px] font-medium text-[var(--text-secondary)]" htmlFor="youtube-search-query">
           Search on YouTube
@@ -165,7 +149,6 @@ export default function YouTubeSearchModal({
             </div>
           </div>
         )}
-      </section>
-    </div>
+    </GlassDrawer>
   );
 }

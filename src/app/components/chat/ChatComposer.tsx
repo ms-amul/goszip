@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import UserAvatar from '@/app/components/UserAvatar';
+import GlassDrawer from './GlassDrawer';
 import type { ReplyQuote } from '@/lib/reply';
 import { CHAT_EFFECTS, type Contact, type SharedYouTube } from './types';
 
@@ -283,46 +284,13 @@ export default function ChatComposer({
                   </button>
                 </span>
                 {shareMenuOpen && (
-                  <div
-                    className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-                    role="presentation"
-                    onMouseDown={event => {
-                      if (event.target === event.currentTarget) onToggleShareMenu();
-                    }}
+                  <GlassDrawer
+                    title="Share & Play"
+                    eyebrow={showEffects ? 'Direct Chat' : 'Room Actions'}
+                    ariaLabel="Share and actions"
+                    onClose={onToggleShareMenu}
                   >
-                    <section
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label="Share and actions"
-                      className="profile-panel ios-glass-panel relative w-full overflow-hidden rounded-t-3xl border border-[var(--glass-border-strong)] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-5"
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0"
-                        style={{
-                          backgroundImage:
-                            'radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 54%), radial-gradient(circle at 90% 94%, color-mix(in srgb, var(--accent-soft-2) 70%, transparent) 0%, transparent 58%)',
-                        }}
-                      />
-                      <div aria-hidden="true" className="relative z-[1] mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--text-primary)]/20 sm:hidden" />
-                      <header className="relative z-[1] mb-3.5 flex items-center justify-between bg-transparent">
-                        <div>
-                          <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                            {showEffects ? 'Direct Chat' : 'Room Actions'}
-                          </p>
-                          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Share &amp; Play</h2>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onToggleShareMenu}
-                          aria-label="Close share drawer"
-                          className="grid h-7 w-7 place-items-center rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </header>
-
-                      <div className="relative z-[1] grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -493,9 +461,8 @@ export default function ChatComposer({
                             </span>
                           </button>
                         )}
-                      </div>
-                    </section>
-                  </div>
+                    </div>
+                  </GlassDrawer>
                 )}
                 {showEffects && effectsMenuOpen && (
                   <div

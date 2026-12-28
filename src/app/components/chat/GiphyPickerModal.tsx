@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search, Sparkles, X } from 'lucide-react';
 import SmartImage from '@/app/components/SmartImage';
+import GlassDrawer from './GlassDrawer';
 import type { GiphyGifResult } from '@/app/api/chat/giphy/route';
 
 interface GiphyPickerModalProps {
@@ -118,40 +119,15 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
   const hasMore = gifs.length > 0 && gifs.length < totalCount;
 
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title="Search and send a GIF"
+      eyebrow="GIPHY"
+      ariaLabel="Search and send a GIF"
+      maxWidthClass="sm:max-w-[36rem]"
+      leading={<Sparkles className="h-4 w-4 text-[var(--accent-text)]" />}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="giphy-picker-title"
-        className="profile-panel ios-glass-panel flex max-h-[86dvh] w-full max-w-[min(94vw,36rem)] min-w-0 flex-col overflow-hidden rounded-2xl"
-      >
-        <header className="ios-glass-panel-header flex shrink-0 items-center justify-between px-5 py-4">
-          <div>
-            <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[.17em] text-[var(--accent-text)]">
-              <Sparkles className="h-3 w-3" />
-              GIPHY
-            </p>
-            <h2 id="giphy-picker-title" className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-              Search and send a GIF
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
-            aria-label="Close GIPHY picker"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div className="min-w-0 shrink-0 space-y-2.5 border-b border-[var(--glass-border)] px-4 py-3 sm:px-5">
+      <div className="min-w-0 space-y-2.5 pb-3">
           <form
             onSubmit={event => {
               event.preventDefault();
@@ -208,7 +184,7 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
           </div>
         </div>
 
-        <div className="min-h-[240px] flex-1 overflow-y-auto px-4 py-3 sm:px-5">
+        <div className="min-h-[240px]">
           {loading ? (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {Array.from({ length: 9 }).map((_, idx) => (
@@ -283,11 +259,10 @@ export default function GiphyPickerModal({ token, onSelectGif, onClose }: GiphyP
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between border-t border-[var(--glass-border)] px-5 py-2.5 text-[10px] text-[var(--text-secondary)]">
+        <footer className="mt-3 flex shrink-0 items-center justify-between border-t border-[var(--glass-border)] pt-2.5 text-[10px] text-[var(--text-secondary)]">
           <span>Tap any GIF to send immediately</span>
           <span className="font-semibold tracking-wider text-[var(--text-primary)]">Powered by GIPHY</span>
         </footer>
-      </section>
-    </div>
+    </GlassDrawer>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
-import { Flame, LoaderCircle, Send, X } from 'lucide-react';
+import { Flame, LoaderCircle, Send } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 
 interface ImageSendModalProps {
   previewUrl: string;
@@ -24,38 +25,14 @@ export default function ImageSendModal({
   onConfirmSend,
 }: ImageSendModalProps) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="presentation"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget && !uploading) onCancel();
-      }}
+    <GlassDrawer
+      title={fileName || 'Selected image'}
+      eyebrow="Ready to send"
+      ariaLabel={fileName || 'Selected image'}
+      closeDisabled={uploading}
+      onClose={onCancel}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="image-send-title"
-        className="ios-glass-panel w-full max-w-md overflow-hidden rounded-3xl"
-      >
-        <header className="ios-glass-panel-header flex items-center justify-between px-5 py-3.5">
-          <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">Ready to send</p>
-            <h2 id="image-send-title" className="truncate text-sm font-semibold text-[var(--text-primary)]">
-              {fileName || 'Selected image'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={onCancel}
-            aria-label="Cancel image upload"
-            className="rounded-xl border border-[var(--glass-border)] p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] disabled:opacity-40"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div className="p-4 sm:p-5">
+      <div>
           <div className="relative overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--surface-secondary)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={previewUrl} alt="Selected image preview" className="mx-auto max-h-[48dvh] w-full object-contain" />
@@ -141,8 +118,7 @@ export default function ImageSendModal({
               {uploading ? 'Uploading…' : viewOnce ? 'Send view once' : 'Send image'}
             </button>
           </div>
-        </div>
-      </section>
-    </div>
+      </div>
+    </GlassDrawer>
   );
 }

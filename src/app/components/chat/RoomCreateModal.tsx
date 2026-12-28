@@ -1,7 +1,8 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { Brush, Hash, X } from 'lucide-react';
+import { Brush, Hash } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import { RoomGlyph, roomIconLabels, roomIcons, type RoomIconKey } from './types';
 
 export type CreatableRoomType = 'chat' | 'scribble';
@@ -54,31 +55,14 @@ export default function RoomCreateModal({
   onClose,
 }: RoomCreateModalProps) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title="Create a room"
+      eyebrow="Workspace"
+      ariaLabel="Create a room"
+      maxWidthClass="sm:max-w-xl"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="room-create-title"
-        className="profile-panel ios-glass-panel max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl sm:max-w-xl sm:rounded-3xl"
-      >
-        <div className="ios-glass-panel-header sticky top-0 z-10 flex items-center justify-between bg-[var(--surface-primary)] px-5 py-4">
-          <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[.18em] text-[var(--accent-text)]">Workspace</p>
-            <h2 id="room-create-title" className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
-              Create a room
-            </h2>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]" aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={onSubmit} className="space-y-4 p-5">
+      <form onSubmit={onSubmit} className="space-y-4">
           <label className="block">
             <span className="mb-1.5 block text-[11px] text-[var(--text-secondary)]">Room name</span>
             <input
@@ -216,8 +200,7 @@ export default function RoomCreateModal({
           <button className="ios-send-btn h-10 w-full rounded-xl text-xs font-semibold">
             Create room
           </button>
-        </form>
-      </section>
-    </div>
+      </form>
+    </GlassDrawer>
   );
 }

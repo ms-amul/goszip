@@ -1,7 +1,8 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { LoaderCircle, LockKeyhole, X } from 'lucide-react';
+import { LoaderCircle, LockKeyhole } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 
 interface RoomPasswordModalProps {
   roomPassDraft: string;
@@ -21,34 +22,15 @@ export default function RoomPasswordModal({
   onClose,
 }: RoomPasswordModalProps) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 grid place-items-center p-4"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title="Enter room password"
+      eyebrow="Private room"
+      ariaLabel="Enter room password"
+      maxWidthClass="sm:max-w-sm"
+      leading={<LockKeyhole className="h-4 w-4 text-[var(--accent-text)]" />}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="room-password-title"
-        className="profile-panel ios-glass-panel w-full max-w-sm rounded-3xl p-5"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LockKeyhole className="h-4 w-4 text-[var(--accent-text)]" />
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-[var(--accent-text)]">Private room</p>
-              <h2 id="room-password-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                Enter room password
-              </h2>
-            </div>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]" aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={onSubmit} className="space-y-3">
+      <form onSubmit={onSubmit} className="space-y-3">
           <input
             autoFocus
             required
@@ -71,8 +53,7 @@ export default function RoomPasswordModal({
             {roomJoinLoading && <LoaderCircle className="h-4 w-4 animate-spin" />}
             Enter room
           </button>
-        </form>
-      </section>
-    </div>
+      </form>
+    </GlassDrawer>
   );
 }

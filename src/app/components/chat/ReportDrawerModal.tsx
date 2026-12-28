@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Check, Flag, LoaderCircle, X } from 'lucide-react';
+import { Check, Flag, LoaderCircle } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import { REPORT_CATEGORIES, type ReportCategory, type ReportSource } from '@/lib/reports';
 
 export interface ReportTarget {
@@ -65,41 +66,17 @@ export default function ReportDrawerModal({
   };
 
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center sm:p-4"
-      onClick={onClose}
+    <GlassDrawer
+      title={`Report ${target.reportedUsername}`}
+      eyebrow="Sent privately to moderators"
+      ariaLabel={`Report ${target.reportedUsername}`}
+      leading={
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]">
+          <Flag className="h-4 w-4" />
+        </span>
+      }
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="report-drawer-title"
-        onClick={event => event.stopPropagation()}
-        className="ios-glass-panel w-full max-w-md rounded-t-[20px] border-b-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[18px] sm:border-b"
-      >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--glass-border-strong)] sm:hidden" aria-hidden="true" />
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]">
-              <Flag className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="report-drawer-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                Report {target.reportedUsername}
-              </h2>
-              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                Sent privately to moderators for review
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close report drawer"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         {target.messageText && (
           <div className="mt-3 rounded-[9px] border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-3 py-2 text-xs text-[var(--text-secondary)]">
@@ -179,7 +156,6 @@ export default function ReportDrawerModal({
             </div>
           </form>
         )}
-      </section>
-    </div>
+    </GlassDrawer>
   );
 }

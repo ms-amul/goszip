@@ -1,6 +1,7 @@
 'use client';
 
-import { Cake, X } from 'lucide-react';
+import { Cake } from 'lucide-react';
+import GlassDrawer from './GlassDrawer';
 import MemberBadges from '@/app/components/MemberBadges';
 import UserAvatar from '@/app/components/UserAvatar';
 import type { Contact } from './types';
@@ -13,34 +14,14 @@ interface BirthdaysModalProps {
 
 export default function BirthdaysModal({ upcomingBirthdays, onSelectContact, onClose }: BirthdaysModalProps) {
   return (
-    <div
-      className="profile-overlay fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-5"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <GlassDrawer
+      title="Member birthdays"
+      eyebrow="Community"
+      ariaLabel="Member birthdays"
+      leading={<Cake className="h-4 w-4 text-[var(--accent-text)]" />}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="birthday-title"
-        className="profile-panel ios-glass-panel max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl sm:max-w-md sm:rounded-3xl"
-      >
-        <header className="ios-glass-panel-header sticky top-0 z-10 flex items-center justify-between bg-[var(--surface-primary)] px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Cake className="h-4 w-4 text-[var(--accent-text)]" />
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-[var(--accent-text)]">Community</p>
-              <h2 id="birthday-title" className="text-sm font-semibold text-[var(--text-primary)]">
-                Member birthdays
-              </h2>
-            </div>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]" aria-label="Close birthdays">
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div className="divide-y divide-[var(--glass-border)] p-3">
+      <div className="divide-y divide-[var(--glass-border)]">
           {upcomingBirthdays.length ? (
             upcomingBirthdays.map(({ contact, next, days }) => (
               <button
@@ -69,8 +50,7 @@ export default function BirthdaysModal({ upcomingBirthdays, onSelectContact, onC
           ) : (
             <p className="p-6 text-center text-xs text-[var(--text-secondary)]">No members have shared a birthday yet.</p>
           )}
-        </div>
-      </section>
-    </div>
+      </div>
+    </GlassDrawer>
   );
 }
