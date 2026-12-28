@@ -49,6 +49,7 @@ import {
   LIVE_AUDIO_STATIONS,
   buildFilteredRadioQueue,
   buildShuffledRadioQueue,
+  getTracksForPlaylistId,
   type RadioLanguage,
   type RadioMood,
 } from '@/lib/radioPlaylist';
@@ -126,12 +127,16 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
   const [messages, setMessages] = useState<Record<string, ChatMessage[]>>({});
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [peopleTab, setPeopleTab] = useState<'conversations' | 'rooms' | 'all'>('conversations');
   const [rooms, setRooms] = useState<ChatRoomInfo[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [roomMessages, setRoomMessages] = useState<Record<string, ChatMessage[]>>({});
+  const roomMessagesRef = useRef(roomMessages);
+  roomMessagesRef.current = roomMessages;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [urlReady, setUrlReady] = useState(false);
@@ -480,6 +485,24 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       );
     },
     []
+  );
+
+  const startPlaylistRadio = useCallback(
+    (contextKey: string, playlistId: string) => {
+      if (!contextKey || !user) return;
+      const now = getSyncNow();
+      const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
+      emitRadioState(contextKey, {
+        queue: buildShuffledRadioQueue(getTracksForPlaylistId(playlistId)),
+        index: 0,
+        playing: true,
+        startedAt: startAt,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+      });
+    },
+    [emitRadioState, user]
   );
 
   const startFilteredRadio = useCallback(
@@ -1646,7 +1669,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         const peerId = selectedIdRef.current;
         const roomId = activeRoomIdRef.current;
         if (peerId) {
-          const response = await fetch('/api/chat/conversations/' + peerId, {
+          const cachedPeerMsgs = messagesRef.current[peerId] || [];
+          const lastConfirmed = [...cachedPeerMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
+          const dmUrl = lastConfirmed
+            ? `/api/chat/conversations/${peerId}?afterId=${encodeURIComponent(lastConfirmed.id)}`
+            : `/api/chat/conversations/${peerId}`;
+          const response = await fetch(dmUrl, {
             cache: 'no-store',
             headers: { Authorization: 'Bearer ' + token },
           });
@@ -1654,6 +1682,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           if (!cancelled && data.success && Array.isArray(data.messages)) {
             setMessages(current => {
               const prev = current[peerId] || [];
+              if (lastConfirmed) {
+                if (!data.messages.length) return current;
+                const seenIds = new Set(prev.map(m => m.id));
+                const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
+                if (!additions.length) return current;
+                return { ...current, [peerId]: [...prev, ...additions] };
+              }
               const next = syncThreadMessages(prev, data.messages);
               return next === prev ? current : { ...current, [peerId]: next };
             });
@@ -1664,7 +1699,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }
         }
         if (roomId) {
-          const response = await fetch(`/api/chat/rooms/${roomId}/messages`, {
+          const cachedRoomMsgs = roomMessagesRef.current[roomId] || [];
+          const lastConfirmedRoom = [...cachedRoomMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
+          const roomUrl = lastConfirmedRoom
+            ? `/api/chat/rooms/${roomId}/messages?afterId=${encodeURIComponent(lastConfirmedRoom.id)}`
+            : `/api/chat/rooms/${roomId}/messages`;
+          const response = await fetch(roomUrl, {
             cache: 'no-store',
             headers: { Authorization: `Bearer ${token}` },
           });
@@ -1672,6 +1712,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           if (!cancelled && data.success && Array.isArray(data.messages)) {
             setRoomMessages(current => {
               const prev = current[roomId] || [];
+              if (lastConfirmedRoom) {
+                if (!data.messages.length) return current;
+                const seenIds = new Set(prev.map(m => m.id));
+                const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
+                if (!additions.length) return current;
+                return { ...current, [roomId]: [...prev, ...additions] };
+              }
               const next = syncThreadMessages(prev, data.messages, roomId);
               return next === prev ? current : { ...current, [roomId]: next };
             });
@@ -2084,8 +2131,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           return;
         }
         if (!cancelled) {
-          const delay = reconnectDelay + Math.random() * 500;
-          reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return;
+          }
+          const delay = reconnectDelay + Math.random() * 600;
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
           reconnectTimer = window.setTimeout(connect, delay);
         }
       };
@@ -4545,6 +4595,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           onStartCurated={(mood, language) => {
             setRadioPickerOpen(false);
             startFilteredRadio(activeDraftKey, mood, language);
+          }}
+          onStartPlaylist={playlistId => {
+            setRadioPickerOpen(false);
+            startPlaylistRadio(activeDraftKey, playlistId);
           }}
           onStartCustom={(videoId, playlistId) => {
             setRadioPickerOpen(false);

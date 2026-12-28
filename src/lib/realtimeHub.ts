@@ -24,9 +24,19 @@ export interface LiveRoomPeerState {
   screen: boolean;
 }
 
+export interface LiveGameSnapshot {
+  roomId: string;
+  gameMode: string;
+  version: number;
+  state: unknown;
+  updatedAt: number;
+  processedActionIds: Set<string>;
+}
+
 const globalHub = globalThis as typeof globalThis & {
   __goszipLocalPeers?: Map<string, LocalPeer>;
   __goszipLiveRooms?: Map<string, Map<string, LiveRoomPeerState>>;
+  __goszipLiveGameStates?: Map<string, LiveGameSnapshot>;
 };
 
 export const localPeers: Map<string, LocalPeer> =
@@ -35,6 +45,59 @@ export const localPeers: Map<string, LocalPeer> =
 export const liveRooms: Map<string, Map<string, LiveRoomPeerState>> =
   globalHub.__goszipLiveRooms ?? (globalHub.__goszipLiveRooms = new Map<string, Map<string, LiveRoomPeerState>>());
 
+export const liveGameStates: Map<string, LiveGameSnapshot> =
+  globalHub.__goszipLiveGameStates ?? (globalHub.__goszipLiveGameStates = new Map<string, LiveGameSnapshot>());
+
+export function recordLiveGameState(
+  roomId: string,
+  payload: Record<string, unknown>
+): { accepted: boolean; snapshot: LiveGameSnapshot } {
+  const existing = liveGameStates.get(roomId);
+  const incomingVersion = typeof payload.version === 'number' ? payload.version : null;
+  if (existing && incomingVersion !== null && incomingVersion < existing.version) {
+    return { accepted: false, snapshot: existing };
+  }
+  const nextVersion = (existing?.version ?? 0) + 1;
+  const gameMode = typeof payload.gameMode === 'string' ? payload.gameMode : existing?.gameMode || 'unknown';
+  const snapshot: LiveGameSnapshot = {
+    roomId,
+    gameMode,
+    version: nextVersion,
+    state: payload,
+    updatedAt: Date.now(),
+    processedActionIds: existing?.processedActionIds ?? new Set(),
+  };
+  liveGameStates.set(roomId, snapshot);
+  return { accepted: true, snapshot };
+}
+
+export function acceptLiveGameAction(roomId: string, actionId?: string): boolean {
+  if (!actionId) return true;
+  let snapshot = liveGameStates.get(roomId);
+  if (!snapshot) {
+    snapshot = {
+      roomId,
+      gameMode: 'unknown',
+      version: 0,
+      state: null,
+      updatedAt: Date.now(),
+      processedActionIds: new Set(),
+    };
+    liveGameStates.set(roomId, snapshot);
+  }
+  if (snapshot.processedActionIds.has(actionId)) return false;
+  snapshot.processedActionIds.add(actionId);
+  if (snapshot.processedActionIds.size > 300) {
+    const oldest = snapshot.processedActionIds.values().next().value;
+    if (oldest) snapshot.processedActionIds.delete(oldest);
+  }
+  return true;
+}
+
+export function getLiveGameState(roomId: string): LiveGameSnapshot | null {
+  return liveGameStates.get(roomId) ?? null;
+}
+
 export function removePeerFromLiveRoom(roomId: string, socketId: string) {
   const roomPeers = liveRooms.get(roomId);
   if (!roomPeers || !roomPeers.has(socketId)) return;
@@ -42,6 +105,7 @@ export function removePeerFromLiveRoom(roomId: string, socketId: string) {
   roomPeers.delete(socketId);
   if (roomPeers.size === 0) {
     liveRooms.delete(roomId);
+    liveGameStates.delete(roomId);
     return;
   }
   for (const [peerSocketId] of roomPeers) {

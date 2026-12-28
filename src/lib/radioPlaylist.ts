@@ -1,5 +1,12 @@
-export type RadioMood = 'all' | 'romantic' | 'party' | 'chill' | 'sad';
-export type RadioLanguage = 'all' | 'hindi' | 'punjabi' | 'telugu' | 'english';
+import {
+  getMusicCatalog,
+  getPlaylistById,
+  getPlaylistsForContext,
+  type MusicTrackConfig,
+} from '@/lib/musicPlaylists';
+
+export type RadioMood = 'all' | 'romantic' | 'party' | 'chill' | 'sad' | 'energetic' | 'happy' | 'nostalgic' | 'focus' | 'devotional';
+export type RadioLanguage = 'all' | 'hindi' | 'punjabi' | 'telugu' | 'tamil' | 'kannada' | 'malayalam' | 'english';
 
 export interface RadioTrack {
   videoId: string;
@@ -48,56 +55,96 @@ export const LIVE_AUDIO_STATIONS: RadioTrack[] = [
   },
 ];
 
-// All videoIds below are verified embeddable via YouTube oEmbed.
-export const BOLLYWOOD_TOP_PLAYLIST: RadioTrack[] = [
-  { videoId: 'BddP6PYo2gs', title: 'Kesariya', artist: 'Arijit Singh · Brahmastra', durationSec: 268, mood: 'romantic', language: 'hindi' },
-  { videoId: 'Umqb9KENgmk', title: 'Tum Hi Ho', artist: 'Arijit Singh · Aashiqui 2', durationSec: 262, mood: 'romantic', language: 'hindi' },
-  { videoId: 'g6fnFALEseI', title: 'Kesariya (Acoustic)', artist: 'Pritam, Arijit Singh', durationSec: 230, mood: 'chill', language: 'hindi' },
-  { videoId: 'sK7riqg2mr4', title: 'Agar Tum Saath Ho', artist: 'Alka Yagnik, Arijit Singh · Tamasha', durationSec: 341, mood: 'sad', language: 'hindi' },
-  { videoId: 'VOLKJJvfAbg', title: 'Bekhayali', artist: 'Sachet-Parampara · Kabir Singh', durationSec: 371, mood: 'sad', language: 'hindi' },
-  { videoId: 'fWQpb6T89d4', title: 'Chale Aana', artist: 'Armaan Malik · De De Pyaar De', durationSec: 271, mood: 'sad', language: 'hindi' },
-  { videoId: 'k4yXQkG2s1E', title: 'Kala Chashma', artist: 'Badshah, Neha Kakkar', durationSec: 187, mood: 'party', language: 'hindi' },
-  { videoId: 'huxhqphtDrM', title: 'Besharam Rang', artist: 'Shilpa Rao · Pathaan', durationSec: 194, mood: 'party', language: 'hindi' },
-  { videoId: 'e_vl5aFXB4Q', title: 'Akh Lad Jaave', artist: 'Jubin Nautiyal, Asees Kaur', durationSec: 180, mood: 'party', language: 'hindi' },
-  { videoId: 'abiL84EAWSY', title: 'Sultan', artist: 'Sukhwinder Singh, Shadab Faridi', durationSec: 280, mood: 'chill', language: 'hindi' },
-  { videoId: '5Eqb_-j3FDA', title: 'Pasoori', artist: 'Ali Sethi, Shae Gill · Coke Studio', durationSec: 224, mood: 'chill', language: 'punjabi' },
-  { videoId: 'VNs_cCtdbPc', title: 'Brown Munde', artist: 'AP Dhillon · Gurinder Gill', durationSec: 254, mood: 'party', language: 'punjabi' },
-  { videoId: 'LK7-_dgAVQE', title: 'Tauba Tauba', artist: 'Karan Aujla · Bad Newz', durationSec: 207, mood: 'party', language: 'punjabi' },
-  { videoId: '9g2tgsYDUnE', title: 'Inthandham', artist: 'SPB Charan · Sita Ramam', durationSec: 215, mood: 'romantic', language: 'telugu' },
-  { videoId: 'YO7rue3nKX0', title: 'Butta Bomma', artist: 'Armaan Malik · Ala Vaikunthapurramuloo', durationSec: 198, mood: 'party', language: 'telugu' },
-  { videoId: 'wFAj0pW6xX0', title: 'Ramuloo Ramulaa', artist: 'Anurag Kulkarni · Ala Vaikunthapurramuloo', durationSec: 245, mood: 'party', language: 'telugu' },
-  { videoId: 'jfKfPfyJRdk', title: 'Lofi Hip Hop Radio', artist: 'Lofi Girl · Study & Relax', durationSec: 0, mood: 'chill', language: 'english' },
-  { videoId: '4xDzrJKXOOY', title: 'Synthwave Chill', artist: 'Lofi Girl · Late Night', durationSec: 0, mood: 'chill', language: 'english' },
-  { videoId: 'kJQP7kiw5Fk', title: 'Despacito', artist: 'Luis Fonsi ft. Daddy Yankee', durationSec: 282, mood: 'party', language: 'english' },
-];
+function mapConfigTrack(
+  track: MusicTrackConfig,
+  mood: Exclude<RadioMood, 'all'>,
+  language: Exclude<RadioLanguage, 'all'>
+): RadioTrack {
+  return {
+    videoId: track.id,
+    title: track.title,
+    artist: track.artist,
+    durationSec: track.durationSec ?? 0,
+    mood,
+    language,
+    ...(track.streamUrl ? { streamUrl: track.streamUrl } : {}),
+  };
+}
 
-export function buildShuffledRadioQueue(tracks: RadioTrack[] = BOLLYWOOD_TOP_PLAYLIST): RadioTrack[] {
-  const copy = [...tracks];
+function buildDeduplicatedCatalogTracks(): RadioTrack[] {
+  const catalog = getMusicCatalog();
+  const seen = new Set<string>();
+  const tracks: RadioTrack[] = [];
+  for (const pl of catalog.playlists) {
+    const primaryMood = (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>;
+    const primaryLang = (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>;
+    for (const tr of pl.tracks) {
+      if (seen.has(tr.id)) continue;
+      seen.add(tr.id);
+      tracks.push(mapConfigTrack(tr, primaryMood, primaryLang));
+    }
+  }
+  return tracks;
+}
+
+// Derived from src/config/musicPlaylists.json (single source of truth)
+export const BOLLYWOOD_TOP_PLAYLIST: RadioTrack[] = buildDeduplicatedCatalogTracks();
+
+export function getTracksForPlaylistId(playlistId: string): RadioTrack[] {
+  const pl = getPlaylistById(playlistId);
+  if (!pl) return BOLLYWOOD_TOP_PLAYLIST;
+  const primaryMood = (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>;
+  const primaryLang = (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>;
+  return pl.tracks.map(t => mapConfigTrack(t, primaryMood, primaryLang));
+}
+
+export function buildShuffledRadioQueue(
+  tracks: RadioTrack[] = BOLLYWOOD_TOP_PLAYLIST,
+  avoidFirstVideoId?: string | null
+): RadioTrack[] {
+  // Deduplicate by normalized videoId
+  const uniqueMap = new Map<string, RadioTrack>();
+  for (const tr of tracks) {
+    const key = tr.videoId.trim();
+    if (key && !uniqueMap.has(key)) uniqueMap.set(key, tr);
+  }
+  const copy = [...uniqueMap.values()];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  if (avoidFirstVideoId && copy.length > 1 && copy[0].videoId === avoidFirstVideoId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1));
+    [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
   }
   return copy;
 }
 
 export function buildFilteredRadioQueue(mood: RadioMood, language: RadioLanguage): RadioTrack[] {
-  const allTracks = [...LIVE_AUDIO_STATIONS, ...BOLLYWOOD_TOP_PLAYLIST];
-  let matched = allTracks.filter(
-    track =>
-      (mood === 'all' || track.mood === mood) &&
-      (language === 'all' || track.language === language)
+  const matchingPlaylists = getPlaylistsForContext('personal', {
+    mood: mood === 'all' ? undefined : mood,
+    language: language === 'all' ? undefined : language,
+  });
+
+  const matchedTracks: RadioTrack[] = [];
+  const seen = new Set<string>();
+  for (const pl of matchingPlaylists) {
+    const pMood = (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>;
+    const pLang = (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>;
+    for (const tr of pl.tracks) {
+      if (!seen.has(tr.id)) {
+        seen.add(tr.id);
+        matchedTracks.push(mapConfigTrack(tr, pMood, pLang));
+      }
+    }
+  }
+
+  const matchedStreams = LIVE_AUDIO_STATIONS.filter(
+    s => (mood === 'all' || s.mood === mood) && (language === 'all' || s.language === language)
   );
-  if (matched.length === 0) {
-    matched = allTracks.filter(
-      track =>
-        (language !== 'all' && track.language === language) ||
-        (mood !== 'all' && track.mood === mood)
-    );
+
+  if (matchedTracks.length === 0 && matchedStreams.length === 0) {
+    return [...LIVE_AUDIO_STATIONS, ...buildShuffledRadioQueue(BOLLYWOOD_TOP_PLAYLIST)];
   }
-  if (matched.length === 0) {
-    matched = allTracks;
-  }
-  const streams = matched.filter(track => Boolean(track.streamUrl));
-  const others = buildShuffledRadioQueue(matched.filter(track => !track.streamUrl));
-  return [...streams, ...others];
+  return [...matchedStreams, ...buildShuffledRadioQueue(matchedTracks)];
 }

@@ -31,14 +31,19 @@ import {
   roomCountsForUser,
 } from '@/lib/presenceCache';
 import {
+  acceptLiveGameAction,
+  getLiveGameState,
   liveRooms,
   localPeers,
+  recordLiveGameState,
   rememberDeliveredId,
   removePeerFromAllLiveRooms,
   removePeerFromLiveRoom,
   sendSocketEvent as send,
   type RealtimeSocket as HubRealtimeSocket,
 } from '@/lib/realtimeHub';
+import { ensurePresenceCleanupScheduler, presenceRegistry } from '@/lib/presenceRegistry';
+import { radioSessionEngine, type RadioCommand } from '@/lib/radioSessionEngine';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -81,6 +86,7 @@ function broadcastLocalPresence(senderSocketId: string, userId: string, online: 
 }
 
 export async function GET(request: NextRequest) {
+  ensurePresenceCleanupScheduler();
   const network = getRequestNetworkInfo(request);
   return upgradeWebSocket((webSocket) => {
     const socket = webSocket as unknown as RealtimeSocket;
@@ -138,7 +144,7 @@ export async function GET(request: NextRequest) {
           if (payload.managedByAdminId) {
             const [admin, managedBot] = await Promise.all([
               User.findById(payload.managedByAdminId).select('role badges').lean(),
-              LiveBot.exists({ userId: payload.userId }),
+              LiveBot.exists({ userId: payload.userId, ownerAdminId: payload.managedByAdminId }),
             ]);
             if (!hasAdminAccess(admin) || !managedBot) {
               socket.close(4401, 'Managed bot session is no longer authorized');
@@ -162,7 +168,7 @@ export async function GET(request: NextRequest) {
               },
             },
             { new: true }
-          ).select('_id username role badges adminTweaked');
+          ).select('_id username role badges status adminTweaked');
           if (account && !account.adminTweaked) {
             void User.updateOne(
               { _id: account._id, adminTweaked: { $ne: true } },
@@ -197,6 +203,12 @@ export async function GET(request: NextRequest) {
             .lean();
           const joinedRoomIds = memberRooms.filter(room => hasValidRoomPass(room, activeUserId)).map(room => room._id);
           localPeers.set(socketId, { userId: user.id, isAdmin: user.isAdmin, socket, joinedRooms: new Set(joinedRoomIds.map(id => id.toString())), deliveredIds: new Set() });
+          const { becameOnline } = presenceRegistry.registerSocket({
+            userId: user.id,
+            username: user.username,
+            socketId,
+            availability: (account as { status?: 'free' | 'offline' | 'dnd' }).status || 'free',
+          });
           await ChatPresenceModel.create({ userId: user.id, socketId, username: user.username, expiresAt: new Date(Date.now() + PRESENCE_LEASE_MS) });
           lastLeaseWriteAt = Date.now();
           invalidatePresenceCache();
@@ -213,7 +225,9 @@ export async function GET(request: NextRequest) {
           send(socket, { type: 'auth:ok', user });
           send(socket, { type: 'presence:list', userIds: initialPresence.userIds, roomOnlineCounts: initialRoomCounts });
           send(socket, { type: 'users:sync', users: initialRoster.users });
-          broadcastLocalPresence(socketId, user.id, true);
+          if (becameOnline) {
+            broadcastLocalPresence(socketId, user.id, true);
+          }
 
           let pollTick = 0;
           pollTimer = setInterval(async () => {
@@ -485,14 +499,7 @@ export async function GET(request: NextRequest) {
       }
 
       if (message.type === 'heartbeat') {
-        try {
-          if (Date.now() - lastLeaseWriteAt >= PRESENCE_WRITE_THROTTLE_MS) {
-            await connectDB();
-            await touchPresenceLease(user.id);
-          }
-        } catch (error) {
-          console.error('Chatroom presence heartbeat failed:', error);
-        }
+        presenceRegistry.touchHeartbeat(socketId);
         return;
       }
 
@@ -508,6 +515,7 @@ export async function GET(request: NextRequest) {
             .lean();
           if (roomDoc && hasValidRoomPass(roomDoc, user.id)) {
             localPeers.get(socketId)?.joinedRooms.add(message.roomId);
+            presenceRegistry.setActiveRoom(socketId, message.roomId);
             await ChatPresenceModel.updateOne(
               { socketId },
               { $set: { activeRoomId: message.roomId, inLiveGame: false, updatedAt: new Date() } }
@@ -615,6 +623,7 @@ export async function GET(request: NextRequest) {
           ? message.userId
           : '';
         try {
+          presenceRegistry.setActiveConversation(socketId, peerId);
           await connectDB();
           if (peerId && !(await User.exists({ _id: peerId }))) return;
           await ChatPresenceModel.updateOne(
@@ -905,6 +914,7 @@ export async function GET(request: NextRequest) {
         };
         const existingPeers = [...roomPeers.values()].filter(p => p.socketId !== socketId);
         roomPeers.set(socketId, peerState);
+        presenceRegistry.setInLiveGame(socketId, true);
         void ChatPresenceModel.updateOne(
           { socketId },
           { $set: { inLiveGame: true, activeRoomId: '', updatedAt: new Date() } }
@@ -921,6 +931,7 @@ export async function GET(request: NextRequest) {
 
       if (message.type === 'live:leave' && typeof message.roomId === 'string') {
         removePeerFromLiveRoom(message.roomId, socketId);
+        presenceRegistry.setInLiveGame(socketId, false);
         void ChatPresenceModel.updateOne(
           { socketId },
           { $set: { inLiveGame: false, updatedAt: new Date() } }
@@ -1027,6 +1038,26 @@ export async function GET(request: NextRequest) {
       }
 
       if (
+        message.type === 'game:sync:request' &&
+        typeof message.roomId === 'string' &&
+        /^[a-zA-Z0-9_-]{4,64}$/.test(message.roomId)
+      ) {
+        const snapshot = getLiveGameState(message.roomId);
+        if (snapshot && snapshot.state) {
+          send(socket, {
+            type: 'game:state',
+            roomId: message.roomId,
+            fromUserId: user.id,
+            fromUsername: user.username,
+            version: snapshot.version,
+            serverNow: Date.now(),
+            payload: snapshot.state,
+          });
+        }
+        return;
+      }
+
+      if (
         (message.type === 'game:state' || message.type === 'game:action') &&
         typeof message.roomId === 'string' &&
         /^[a-zA-Z0-9_-]{4,64}$/.test(message.roomId) &&
@@ -1051,10 +1082,28 @@ export async function GET(request: NextRequest) {
             screen: false,
           });
         }
+
+        const payloadObj = message.payload as Record<string, unknown>;
+        if (message.type === 'game:action') {
+          const actionId = typeof payloadObj.actionId === 'string' ? payloadObj.actionId : undefined;
+          if (!acceptLiveGameAction(message.roomId, actionId)) {
+            return;
+          }
+        }
+
+        let broadcastVersion: number | undefined;
+        if (message.type === 'game:state') {
+          const recorded = recordLiveGameState(message.roomId, payloadObj);
+          if (!recorded.accepted) {
+            return;
+          }
+          broadcastVersion = recorded.snapshot.version;
+        }
+
         const safePayload =
           message.type === 'game:action'
-            ? { ...(message.payload as Record<string, unknown>), actorUserId: user.id }
-            : message.payload;
+            ? { ...payloadObj, actorUserId: user.id }
+            : payloadObj;
 
         for (const [peerSocketId] of roomPeers) {
           if (peerSocketId === socketId) continue;
@@ -1065,9 +1114,88 @@ export async function GET(request: NextRequest) {
               roomId: message.roomId,
               fromUserId: user.id,
               fromUsername: user.username,
+              ...(typeof broadcastVersion === 'number' ? { version: broadcastVersion } : {}),
+              serverNow: Date.now(),
               payload: safePayload,
             });
           }
+        }
+        return;
+      }
+
+      if (
+        (message.type === 'radio:join' || message.type === 'radio:leave' || message.type === 'radio:command') &&
+        typeof message.sessionKey === 'string'
+      ) {
+        const sessionKey = message.sessionKey;
+        const isRoomSession = sessionKey.startsWith('room:');
+        const isDmSession = sessionKey.startsWith('dm:');
+        if (!isRoomSession && !isDmSession) return;
+
+        let targetRoomId = '';
+        let dmParticipantIds: [string, string] | null = null;
+
+        if (isRoomSession) {
+          targetRoomId = sessionKey.slice(5);
+          if (!/^[a-zA-Z0-9_-]{4,64}$/.test(targetRoomId)) return;
+        } else {
+          const parts = sessionKey.slice(3).split(':');
+          if (parts.length !== 2 || !parts.every(id => mongoose.isValidObjectId(id))) return;
+          if (!parts.includes(user.id)) return;
+          dmParticipantIds = [parts[0], parts[1]];
+        }
+
+        const broadcastRadioToSession = (statePayload: unknown) => {
+          const serverNow = Date.now();
+          if (isRoomSession) {
+            const roomPeers = liveRooms.get(targetRoomId);
+            if (roomPeers) {
+              for (const [peerSocketId] of roomPeers) {
+                const target = localPeers.get(peerSocketId);
+                if (target) {
+                  send(target.socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
+                }
+              }
+            } else {
+              send(socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
+            }
+          } else if (dmParticipantIds) {
+            for (const peer of localPeers.values()) {
+              if (dmParticipantIds.includes(peer.userId)) {
+                send(peer.socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
+              }
+            }
+          }
+        };
+
+        if (message.type === 'radio:join') {
+          const preferredPlaylistId = typeof message.playlistId === 'string' ? message.playlistId : undefined;
+          const { state } = radioSessionEngine.joinSession({
+            sessionKey,
+            socketId,
+            context: isRoomSession ? 'room' : 'personal',
+            hostUsername: user.username,
+            playlistId: preferredPlaylistId,
+          });
+          send(socket, { type: 'radio:state', sessionKey, serverNow: Date.now(), state });
+          return;
+        }
+
+        if (message.type === 'radio:leave') {
+          radioSessionEngine.leaveSession(sessionKey, socketId);
+          return;
+        }
+
+        if (message.type === 'radio:command' && message.command && typeof message.command === 'object') {
+          const cmd = message.command as RadioCommand;
+          const result = radioSessionEngine.applyCommand(sessionKey, {
+            ...cmd,
+            actorUsername: user.username,
+          });
+          if (result.state && result.changed) {
+            broadcastRadioToSession(result.state);
+          }
+          return;
         }
         return;
       }
@@ -1172,8 +1300,13 @@ export async function GET(request: NextRequest) {
       if (authTimer) clearTimeout(authTimer);
       if (pollTimer) clearInterval(pollTimer);
       if (!user) return;
+      radioSessionEngine.removeSocketFromAll(socketId);
+      const { wentOffline } = presenceRegistry.unregisterSocket(socketId);
       removePeerFromAllLiveRooms(socketId);
       localPeers.delete(socketId);
+      if (wentOffline) {
+        broadcastLocalPresence(socketId, user.id, false);
+      }
       try {
         await connectDB();
         await ChatPresenceModel.updateOne(

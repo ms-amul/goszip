@@ -61,13 +61,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 80;
     const beforeParam = searchParams.get('before');
     const beforeDate = beforeParam && !Number.isNaN(Date.parse(beforeParam)) ? new Date(beforeParam) : null;
+    const afterIdParam = searchParams.get('afterId');
+    const afterObjectId = afterIdParam && mongoose.isValidObjectId(afterIdParam) ? new mongoose.Types.ObjectId(afterIdParam) : null;
 
     const currentId = access.currentUser!._id;
     const peerId = access.peer!._id;
     const now = new Date();
-    const rows = (await ChatMessage.find({
+    const baseQuery = {
       $or: [{ expiresAt: { $gt: now } }, { expiresAt: { $exists: false } }],
-      ...(beforeDate ? { sentAt: { $lt: beforeDate } } : {}),
       $and: [
         {
           $or: [
@@ -76,6 +77,39 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ],
         },
       ],
+    };
+
+    if (afterObjectId) {
+      const missedRows = (await ChatMessage.find({
+        ...baseQuery,
+        _id: { $gt: afterObjectId },
+      })
+        .sort({ sentAt: 1, _id: 1 })
+        .limit(limit)
+        .lean()) as unknown as ChatMessageRecord[];
+      return NextResponse.json({
+        success: true,
+        hasMore: false,
+        nextCursor: null,
+        messages: missedRows.map(message => ({
+          id: message._id.toString(),
+          senderId: message.senderId.toString(),
+          recipientId: message.recipientId.toString(),
+          senderUsername: message.senderUsername,
+          text: message.text || '',
+          ...(message.effect ? { effect: message.effect } : {}),
+          ...(message.media ? { media: hydrateMessageMedia(message.media) } : {}),
+          ...(message.game ? { game: sanitizeGameForClient(message.game) } : {}),
+          replyTo: sanitizeReplyTo(message.replyTo),
+          sentAt: message.sentAt,
+          ...(message.expiresAt ? { expiresAt: message.expiresAt.toISOString() } : {}),
+        })),
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const rows = (await ChatMessage.find({
+      ...baseQuery,
+      ...(beforeDate ? { sentAt: { $lt: beforeDate } } : {}),
     })
       .sort({ sentAt: -1, _id: -1 })
       .limit(limit + 1)

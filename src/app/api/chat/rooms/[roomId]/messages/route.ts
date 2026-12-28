@@ -63,9 +63,46 @@ export async function GET(request: NextRequest, { params }: Context) {
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 80;
   const beforeParam = searchParams.get('before');
   const beforeDate = beforeParam && !Number.isNaN(Date.parse(beforeParam)) ? new Date(beforeParam) : null;
+  const afterIdParam = searchParams.get('afterId');
+  const afterObjectId = afterIdParam && mongoose.isValidObjectId(afterIdParam) ? new mongoose.Types.ObjectId(afterIdParam) : null;
 
   const now = new Date();
   const cutoff = new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000);
+  const viewerIsAdmin = hasAdminAccess(access.current);
+
+  if (afterObjectId) {
+    const missed = await ChatRoomMessage.find({
+      roomId: access.room!._id,
+      _id: { $gt: afterObjectId },
+      $or: [{ expiresAt: { $gt: now } }, { expiresAt: { $exists: false } }],
+      sentAt: { $gte: cutoff },
+    })
+      .sort({ sentAt: 1, _id: 1 })
+      .limit(limit)
+      .lean();
+    return NextResponse.json({
+      success: true,
+      hasMore: false,
+      nextCursor: null,
+      messages: missed.map(item => {
+        const hydratedMedia = hydrateMessageMedia(item.media as StoredMediaMeta | null);
+        const isAnonymous = Boolean(item.anonymous);
+        return {
+          id: String(item._id),
+          senderId: isAnonymous && !viewerIsAdmin ? 'anonymous' : String(item.senderId),
+          senderUsername: isAnonymous && !viewerIsAdmin ? 'Anonymous' : item.senderUsername,
+          ...(isAnonymous ? { anonymous: true } : {}),
+          ...(isAnonymous && viewerIsAdmin ? { anonymousAuthorUsername: item.senderUsername } : {}),
+          text: item.text || '',
+          ...(hydratedMedia ? { media: hydratedMedia } : {}),
+          ...(item.game ? { game: sanitizeGameForClient(item.game as ChatGameState) } : {}),
+          replyTo: sanitizeReplyTo(item.replyTo),
+          sentAt: item.sentAt.toISOString(),
+        };
+      }),
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
   const messages = await ChatRoomMessage.find({
     roomId: access.room!._id,
     $or: [{ expiresAt: { $gt: now } }, { expiresAt: { $exists: false } }],
@@ -80,7 +117,6 @@ export async function GET(request: NextRequest, { params }: Context) {
   const ordered = pageRows.reverse();
   const nextCursor = hasMore && ordered[0]?.sentAt ? ordered[0].sentAt.toISOString() : null;
 
-  const viewerIsAdmin = hasAdminAccess(access.current);
   return NextResponse.json({
     success: true,
     hasMore,

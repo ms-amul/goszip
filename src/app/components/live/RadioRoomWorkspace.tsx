@@ -22,11 +22,24 @@ import { useRouter } from 'next/navigation';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import UserAvatar from '@/app/components/UserAvatar';
 import type { Contact } from '@/app/components/chat/types';
-import { BOLLYWOOD_TOP_PLAYLIST, buildShuffledRadioQueue, type RadioTrack } from '@/lib/radioPlaylist';
+import {
+  getPlaylistsForContext,
+  MUSIC_LANGUAGE_OPTIONS,
+  MUSIC_MOOD_OPTIONS,
+} from '@/lib/musicPlaylists';
+import {
+  BOLLYWOOD_TOP_PLAYLIST,
+  buildShuffledRadioQueue,
+  getTracksForPlaylistId,
+  type RadioTrack,
+} from '@/lib/radioPlaylist';
 import { getSyncNow, recordServerTime } from '@/lib/syncClock';
 
 interface RadioState {
   kind: 'radio:state';
+  sessionId?: string;
+  playlistId?: string;
+  version?: number;
   queue: RadioTrack[];
   index: number;
   playing: boolean;
@@ -102,7 +115,19 @@ export default function RadioRoomWorkspace({
   const [volume, setVolume] = useState(80);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [selectedMood, setSelectedMood] = useState<string>('all');
+  const [selectedLang, setSelectedLang] = useState<string>('all');
+  const [playlistPanelOpen, setPlaylistPanelOpen] = useState(false);
   const clientIdRef = useRef('');
+
+  const availablePlaylists = useMemo(
+    () =>
+      getPlaylistsForContext('room', {
+        mood: selectedMood === 'all' ? undefined : selectedMood,
+        language: selectedLang === 'all' ? undefined : selectedLang,
+      }),
+    [selectedLang, selectedMood]
+  );
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YtPlayerLike | null>(null);
   const lastAppliedKeyRef = useRef('');
@@ -243,9 +268,27 @@ export default function RadioRoomWorkspace({
       void pollSignals();
     }, 3500);
 
+    const sessionKey = `room:${roomCode}`;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'radio:join', sessionKey }));
+    }
+
     const onSocketMessage = (event: MessageEvent) => {
       try {
         const msg = JSON.parse(String(event.data || '{}'));
+        if (msg.type === 'radio:state' && msg.sessionKey === sessionKey && msg.state) {
+          if (typeof msg.serverNow === 'number') recordServerTime(msg.serverNow);
+          const s = msg.state as RadioState;
+          const normalized: RadioState = { ...s, kind: 'radio:state' };
+          setRadioState(prev => {
+            if (!prev) return normalized;
+            if (typeof normalized.version === 'number' && typeof prev.version === 'number' && normalized.version < prev.version) {
+              return prev;
+            }
+            return normalized.updatedAt >= prev.updatedAt ? normalized : prev;
+          });
+          return;
+        }
         if (msg.roomId && msg.roomId !== roomCode) return;
         if (msg.type === 'live:peers' && Array.isArray(msg.peers)) {
           setPeers(
@@ -283,6 +326,7 @@ export default function RadioRoomWorkspace({
       window.clearInterval(pollTimer);
       socket?.removeEventListener('message', onSocketMessage);
       if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'radio:leave', sessionKey }));
         socket.send(JSON.stringify({ type: 'live:leave', roomId: roomCode }));
       }
       void fetch('/api/live/signal', {
@@ -298,8 +342,34 @@ export default function RadioRoomWorkspace({
     };
   }, [broadcastState, roomCode, socket, token, user.id]);
 
+  const sendRadioCommand = useCallback(
+    (command: Record<string, unknown>) => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        const commandId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        socket.send(
+          JSON.stringify({
+            type: 'radio:command',
+            sessionKey: `room:${roomCode}`,
+            command: { ...command, commandId },
+          })
+        );
+        return true;
+      }
+      return false;
+    },
+    [roomCode, socket]
+  );
+
   // Actions
   const handleStartRadio = useCallback(() => {
+    if (sendRadioCommand({ type: 'play' }) && radioStateRef.current) return;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'radio:join', sessionKey: `room:${roomCode}` }));
+      return;
+    }
     const queue = buildShuffledRadioQueue(BOLLYWOOD_TOP_PLAYLIST);
     const now = getSyncNow();
     broadcastState({
@@ -312,13 +382,14 @@ export default function RadioRoomWorkspace({
       hostUsername: user.username,
       updatedAt: now,
     });
-  }, [broadcastState, user.username]);
+  }, [broadcastState, roomCode, sendRadioCommand, socket, user.username]);
 
   const handleTogglePlay = useCallback(() => {
     if (!radioState) {
       handleStartRadio();
       return;
     }
+    if (sendRadioCommand({ type: radioState.playing ? 'pause' : 'play' })) return;
     const now = getSyncNow();
     if (radioState.playing) {
       const currentPos = Math.max(0, (now - radioState.startedAt) / 1000);
@@ -336,11 +407,12 @@ export default function RadioRoomWorkspace({
         updatedAt: now,
       });
     }
-  }, [broadcastState, handleStartRadio, radioState]);
+  }, [broadcastState, handleStartRadio, radioState, sendRadioCommand]);
 
   const handleSkip = useCallback(
     (delta: number) => {
       if (!radioState || !radioState.queue.length) return;
+      if (sendRadioCommand({ type: delta < 0 ? 'prev' : 'next' })) return;
       const now = getSyncNow();
       const len = radioState.queue.length;
       const nextIndex = (radioState.index + delta + len) % len;
@@ -353,10 +425,11 @@ export default function RadioRoomWorkspace({
         updatedAt: now,
       });
     },
-    [broadcastState, radioState]
+    [broadcastState, radioState, sendRadioCommand]
   );
 
   const handleReshuffle = useCallback(() => {
+    if (sendRadioCommand({ type: 'shuffle' })) return;
     const queue = buildShuffledRadioQueue(BOLLYWOOD_TOP_PLAYLIST);
     const now = getSyncNow();
     broadcastState({
@@ -369,7 +442,32 @@ export default function RadioRoomWorkspace({
       hostUsername: user.username,
       updatedAt: now,
     });
-  }, [broadcastState, user.username]);
+  }, [broadcastState, sendRadioCommand, user.username]);
+
+  const handleSwitchPlaylist = useCallback(
+    (playlistId: string) => {
+      if (sendRadioCommand({ type: 'switch_playlist', playlistId })) {
+        setPlaylistPanelOpen(false);
+        return;
+      }
+      const tracks = getTracksForPlaylistId(playlistId);
+      const queue = buildShuffledRadioQueue(tracks);
+      const now = getSyncNow();
+      broadcastState({
+        kind: 'radio:state',
+        playlistId,
+        queue,
+        index: 0,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+      });
+      setPlaylistPanelOpen(false);
+    },
+    [broadcastState, sendRadioCommand, user.username]
+  );
 
   const handleSelectIndex = useCallback(
     (idx: number) => {
@@ -617,6 +715,14 @@ export default function RadioRoomWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPlaylistPanelOpen(v => !v)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+          >
+            <ListMusic className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            <span>Playlists</span>
+          </button>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]">
             <Headphones className="h-3.5 w-3.5 text-[var(--success)]" />
             {listenerCount} listening
@@ -642,6 +748,103 @@ export default function RadioRoomWorkspace({
 
       {/* Main Stage */}
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 p-4 sm:p-6">
+        {playlistPanelOpen && (
+          <section className="rounded-2xl border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] p-4 shadow-lg">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-text)]">
+                Choose Playlist ({availablePlaylists.length})
+              </h3>
+              <div className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMood('all')}
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                    selectedMood === 'all'
+                      ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                      : 'border border-[var(--glass-border)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  All Moods
+                </button>
+                {MUSIC_MOOD_OPTIONS.slice(0, 6).map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedMood(m.id)}
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      selectedMood === m.id
+                        ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                        : 'border border-[var(--glass-border)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {m.emoji} {m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLang('all')}
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                    selectedLang === 'all'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'border border-[var(--glass-border)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  All Languages
+                </button>
+                {MUSIC_LANGUAGE_OPTIONS.map(lang => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setSelectedLang(lang)}
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      selectedLang === lang
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border border-[var(--glass-border)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {availablePlaylists.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[var(--text-secondary)]">
+                No playlists match those filters.
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {availablePlaylists.map(pl => {
+                  const activePl = radioState?.playlistId === pl.id;
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => handleSwitchPlaylist(pl.id)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                        activePl
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] hover:border-[var(--accent-border)]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{pl.name}</p>
+                        <p className="truncate text-[10px] text-[var(--text-secondary)]">
+                          {pl.language.join(' · ')} · {pl.tracks.length} tracks
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[var(--cta-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cta-text)]">
+                        {activePl ? 'Playing' : 'Play'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
         {!radioState || !currentTrack ? (
           <section className="rounded-2xl border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] p-6 text-center shadow-xl sm:p-10">
             <div className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-inner">
