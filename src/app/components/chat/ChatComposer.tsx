@@ -78,6 +78,7 @@ interface ChatComposerProps {
   minimizedContacts: Contact[];
   onRestoreChat: (contact: Contact) => void;
   topBanner?: ReactNode;
+  radioBanner?: ReactNode;
   disabled?: boolean;
   disabledPlaceholder?: string;
 }
@@ -123,6 +124,7 @@ export default function ChatComposer({
   minimizedContacts,
   onRestoreChat,
   topBanner,
+  radioBanner,
   disabled = false,
   disabledPlaceholder = 'Messaging is disabled',
 }: ChatComposerProps) {
@@ -183,7 +185,7 @@ export default function ChatComposer({
   };
 
   return (
-    <div className="chat-footer-dock relative z-10 shrink-0 rounded-t-[16px] border-t border-[var(--glass-border)] px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:pb-2.5">
+    <div className="chat-footer-dock relative z-10 shrink-0 rounded-t-[16px] rounded-b-[10px] border-t border-[var(--glass-border)] px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:pb-2.5">
       <form onSubmit={onSend} className="mx-auto max-w-3xl">
         {topBanner}
         {replyTarget && (
@@ -251,9 +253,12 @@ export default function ChatComposer({
           </div>
         )}
 
+        {radioBanner}
         <div className="flex min-w-0 items-center">
           <div
-            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-center rounded-[13px] p-1 transition-colors ${
+            className={`chat-composer ios-glass-composer flex min-w-0 flex-1 items-center p-1 transition-colors ${
+              radioBanner ? 'rounded-t-none rounded-b-[13px] border-t-0' : 'rounded-[13px]'
+            } ${
               draft.length > 0 && !shareMenuOpen ? 'gap-0.5' : 'gap-1'
             } ${
               recordingState !== 'idle' ? 'recording-composer-active' : ''

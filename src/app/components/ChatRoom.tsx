@@ -4191,20 +4191,21 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         if (profanityWarning) setProfanityWarning(null);
         emitTyping(Boolean(next.trim()));
       }}
+      radioBanner={
+        activeDraftKey && radioByContext[activeDraftKey] ? (
+          <ChatRadioBar
+            merged
+            state={radioByContext[activeDraftKey]}
+            subtitle={selectedContact ? `With ${selectedContact.username}` : selectedRoom?.name || 'Room'}
+            onEnded={() => nextRadioTrack(activeDraftKey)}
+            onClose={() => toggleRadioForContext(activeDraftKey)}
+          />
+        ) : null
+      }
       topBanner={
-        <>
-          {activeDraftKey && radioByContext[activeDraftKey] && (
-            <ChatRadioBar
-              state={radioByContext[activeDraftKey]}
-              subtitle={selectedContact ? `With ${selectedContact.username}` : selectedRoom?.name || 'Room'}
-              onEnded={() => nextRadioTrack(activeDraftKey)}
-              onClose={() => toggleRadioForContext(activeDraftKey)}
-            />
-          )}
-          {profanityFilterActive && profanityWarning ? (
-            <ProfanityBanner message={profanityWarning} onDismiss={() => setProfanityWarning(null)} />
-          ) : null}
-        </>
+        profanityFilterActive && profanityWarning ? (
+          <ProfanityBanner message={profanityWarning} onDismiss={() => setProfanityWarning(null)} />
+        ) : null
       }
       onSend={sendMessage}
       onComposerKeyDown={handleComposerKey}

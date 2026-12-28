@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { RadioTrack } from '@/lib/radioPlaylist';
 import { getSyncNow } from '@/lib/syncClock';
 
@@ -36,6 +36,7 @@ interface ChatRadioBarProps {
   state: ChatRadioState;
   subtitle?: string;
   headless?: boolean;
+  merged?: boolean;
   onEnded: () => void;
   onClose: () => void;
 }
@@ -67,12 +68,11 @@ function formatCompactSongMeta(rawTitle: string, rawAuthor: string, fallbackTitl
 
 export default function ChatRadioBar({
   state,
-  subtitle = 'Top Hits',
   headless = false,
+  merged = false,
   onEnded,
   onClose,
 }: ChatRadioBarProps) {
-  const [muted, setMuted] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
@@ -81,17 +81,12 @@ export default function ChatRadioBar({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastKeyRef = useRef('');
   const stateRef = useRef(state);
-  const mutedRef = useRef(muted);
   const onEndedRef = useRef(onEnded);
   const needsInitialSyncRef = useRef(true);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
-
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
 
   useEffect(() => {
     onEndedRef.current = onEnded;
@@ -115,7 +110,7 @@ export default function ChatRadioBar({
       audio.src = streamUrl;
     }
     audio.volume = 0.85;
-    audio.muted = mutedRef.current;
+    audio.muted = false;
 
     let retried = false;
     let retryTimer: number | null = null;
@@ -210,8 +205,7 @@ export default function ChatRadioBar({
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
               ev.target.setVolume?.(85);
-              if (mutedRef.current) ev.target.mute?.();
-              else ev.target.unMute?.();
+              ev.target.unMute?.();
               if (stateRef.current.playing) {
                 const waitMs = stateRef.current.startedAt - getSyncNow();
                 if (waitMs > 40) {
@@ -296,8 +290,7 @@ export default function ChatRadioBar({
         lastKeyRef.current = applyKey;
         needsInitialSyncRef.current = true;
         if (state.playing) {
-          if (mutedRef.current) playerRef.current.mute?.();
-          else playerRef.current.unMute?.();
+          playerRef.current.unMute?.();
           playerRef.current.setVolume?.(85);
           if (playlistId && playerRef.current.loadPlaylist) {
             playerRef.current.loadPlaylist({ list: playlistId, listType: 'playlist', startSeconds: Math.floor(seekSec) });
@@ -332,15 +325,6 @@ export default function ChatRadioBar({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = muted;
-    }
-    if (!playerRef.current) return;
-    if (muted) playerRef.current.mute?.();
-    else playerRef.current.unMute?.();
-  }, [muted]);
 
   const displayVideoId = (!streamUrl && liveVideoMeta?.videoId) || currentTrack?.videoId || '';
   const compactMeta = formatCompactSongMeta(
@@ -379,7 +363,6 @@ export default function ChatRadioBar({
         return;
       }
       if (audioRef.current) {
-        if (mutedRef.current) audioRef.current.muted = true;
         void audioRef.current.play().catch(() => setAutoplayBlocked(true));
         return;
       }
@@ -449,15 +432,19 @@ export default function ChatRadioBar({
   }, [currentTrack, displayArtist, displayTitle, displayVideoId, state.pausedAtSec, state.playing, state.startedAt]);
 
   if (!currentTrack) return null;
-  const pct =
-    currentTrack.durationSec > 0
-      ? Math.min(100, Math.round((elapsedSec / currentTrack.durationSec) * 100))
-      : 100;
 
   const displayElapsed = `${Math.floor(elapsedSec / 60)}:${String(Math.floor(elapsedSec % 60)).padStart(2, '0')}`;
 
   return (
-    <div className={headless ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]' : 'mb-2'}>
+    <div
+      className={
+        headless
+          ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]'
+          : merged
+            ? 'w-full'
+            : 'mb-2'
+      }
+    >
       <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" className="hidden" />
       <div
         ref={containerRef}
@@ -465,40 +452,68 @@ export default function ChatRadioBar({
         className="pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]"
       />
       {!headless && (
-        <div className="radio-bar-shell ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--accent-border)] bg-[var(--surface-primary)] px-2.5 py-2 shadow-lg">
-          <div className="flex items-center gap-2.5">
-            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)]">
+        <div
+          className={`ios-glass-tile relative overflow-hidden bg-[var(--surface-primary)] px-2.5 py-1 ${
+            merged
+              ? 'w-full rounded-t-[13px] rounded-b-none border border-b border-[var(--glass-border)]'
+              : 'mx-auto max-w-md rounded-lg border border-[var(--accent-border)] shadow-lg'
+          }`}
+        >
+          <div
+            aria-hidden="true"
+            style={{ contain: 'layout paint' }}
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div
+              className={`radio-fluid-sweep absolute inset-y-0 -left-1/2 w-[200%] ${
+                state.playing ? '' : 'radio-fluid-paused'
+              }`}
+            />
+            <div
+              className={`radio-top-glow absolute inset-x-0 top-0 h-[1.5px] ${
+                state.playing ? '' : 'radio-fluid-paused'
+              }`}
+            />
+          </div>
+
+          <div className="relative z-10 flex items-center gap-2">
+            <div
+              aria-hidden="true"
+              className="h-7 w-7 shrink-0 overflow-hidden rounded-full"
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                key={displayVideoId}
-                src={`https://i.ytimg.com/vi/${displayVideoId}/hqdefault.jpg`}
-                alt={displayTitle}
+                src="/radio.gif"
+                alt=""
                 loading="eager"
                 decoding="async"
                 className="h-full w-full object-cover"
               />
-              {state.playing && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--success)] ring-2 ring-[var(--surface-primary)]"
-                />
+            </div>
+
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <p className="truncate text-[12.5px] font-semibold leading-none text-[var(--text-primary)]">
+                {displayTitle}
+              </p>
+              {currentTrack.durationSec > 0 && (
+                <span className="shrink-0 text-[10px] font-medium leading-none tabular-nums text-[var(--accent-text)]">
+                  {displayElapsed}
+                </span>
               )}
             </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold leading-tight text-[var(--text-primary)]">
-                {displayTitle}
-              </p>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-tight text-[var(--text-secondary)]">
-                <span className="truncate">{displayArtist}</span>
-                <span aria-hidden="true" className="opacity-45">·</span>
-                <span className="shrink-0 font-medium tabular-nums text-[var(--accent-text)]">
-                  {currentTrack.durationSec > 0 ? displayElapsed : subtitle}
-                </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div aria-hidden="true" className="flex h-3 items-end gap-[2px] px-0.5">
+                {[0, 180, 320, 110].map((delay, idx) => (
+                  <span
+                    key={idx}
+                    style={{ animationDelay: `${delay}ms` }}
+                    className={`radio-eq-bar h-full w-[2px] rounded-full bg-[var(--accent)] ${
+                      state.playing ? '' : 'radio-fluid-paused'
+                    }`}
+                  />
+                ))}
               </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
               {autoplayBlocked && (
                 <button
                   type="button"
@@ -512,36 +527,21 @@ export default function ChatRadioBar({
                     playerRef.current?.playVideo?.();
                     setAutoplayBlocked(false);
                   }}
-                  className="animate-pulse rounded-full bg-[var(--cta-bg)] px-2.5 py-1 text-[10px] font-semibold text-[var(--cta-text)] shadow-sm"
+                  className="rounded-lg bg-[var(--cta-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cta-text)] shadow-sm transition-opacity hover:opacity-90"
                 >
                   Tap Audio
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setMuted(m => !m)}
-                aria-label={muted ? 'Unmute radio' : 'Mute radio'}
-                title={muted ? 'Unmute' : 'Mute'}
-                className="grid h-7 w-7 place-items-center rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)]"
-              >
-                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              </button>
-              <button
-                type="button"
                 onClick={onClose}
                 aria-label="Close radio"
                 title="Stop radio"
-                className="grid h-7 w-7 place-items-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--danger)]/15 hover:text-[var(--danger)]"
+                className="grid h-5 w-5 place-items-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--danger)]/15 hover:text-[var(--danger)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[var(--surface-secondary)]">
-            <div
-              className="h-full bg-[var(--accent)] transition-[width] duration-1000 ease-linear"
-              style={{ width: `${pct}%` }}
-            />
           </div>
         </div>
       )}

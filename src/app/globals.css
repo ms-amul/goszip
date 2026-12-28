@@ -445,6 +445,54 @@ textarea:focus-visible {
 @keyframes theme-icon-in { from { opacity: 0; transform: rotate(-30deg) scale(.8); } to { opacity: 1; transform: rotate(0) scale(1); } }
 @keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
 
+@keyframes radio-fluid-sweep {
+  0% { transform: translate3d(-20%, 0, 0); opacity: 0.7; }
+  50% { transform: translate3d(10%, 0, 0); opacity: 1; }
+  100% { transform: translate3d(20%, 0, 0); opacity: 0.75; }
+}
+.radio-fluid-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 16%, transparent) 28%,
+    color-mix(in srgb, var(--accent) 30%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 16%, transparent) 72%,
+    transparent 100%
+  );
+  animation: radio-fluid-sweep 7s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes radio-top-glow-loop {
+  0% { transform: translate3d(-100%, 0, 0); opacity: 0.45; }
+  50% { opacity: 1; }
+  100% { transform: translate3d(100%, 0, 0); opacity: 0.45; }
+}
+.radio-top-glow {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 30%,
+    color-mix(in srgb, var(--accent) 85%, white) 50%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 70%,
+    transparent 100%
+  );
+  animation: radio-top-glow-loop 3.6s linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes radio-eq-wave {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.radio-eq-bar {
+  transform-origin: bottom;
+  animation: radio-eq-wave 0.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.radio-fluid-paused {
+  animation-play-state: paused;
+  opacity: 0.35 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;

@@ -1,5 +1,5 @@
 // Bump CACHE_VERSION (v1.0 -> v1.1 -> v1.2...) on deploys to purge previous caches cleanly.
-const CACHE_VERSION = 'v1.0';
+const CACHE_VERSION = 'v1.1';
 const CACHE_PREFIX = 'goszip-';
 const STATIC_MEDIA_CACHE = `${CACHE_PREFIX}public-media-${CACHE_VERSION}`;
 const PFP_CACHE = `${CACHE_PREFIX}pfp-${CACHE_VERSION}`;
@@ -32,6 +32,7 @@ const PRECACHE_PUBLIC_ASSETS = [
   '/audio/game-win.wav',
   '/audio/game-lose.wav',
   '/audio/game-draw.wav',
+  '/radio.gif',
 ];
 
 async function trimCache(cacheName, maxEntries) {
