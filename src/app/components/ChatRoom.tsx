@@ -44,7 +44,13 @@ import {
   writeCachedSiteTheme,
   type SiteThemeConfig,
 } from '@/lib/siteTheme';
-import { buildShuffledRadioQueue } from '@/lib/radioPlaylist';
+import {
+  LIVE_AUDIO_STATIONS,
+  buildFilteredRadioQueue,
+  buildShuffledRadioQueue,
+  type RadioLanguage,
+  type RadioMood,
+} from '@/lib/radioPlaylist';
 import type { ChatRadioState } from './chat/ChatRadioBar';
 import type { VoiceRecordingState } from './chat/ChatComposer';
 import type { YouTubePlayerControls } from './chat/FloatingYouTubePlayer';
@@ -52,6 +58,7 @@ import { ChatShellSkeleton } from './chat/ChatSkeletons';
 
 const ChatComposer = dynamic(() => import('./chat/ChatComposer'), { loading: () => null });
 const ChatRadioBar = dynamic(() => import('./chat/ChatRadioBar'), { loading: () => null });
+const RadioPickerModal = dynamic(() => import('./chat/RadioPickerModal'), { loading: () => null });
 const ChatSidebar = dynamic(() => import('./chat/ChatSidebar'), { loading: () => null });
 const NotificationBell = dynamic(() => import('./chat/NotificationBell'), { loading: () => null });
 const RoomWorkspace = dynamic(() => import('./chat/RoomWorkspace'), { loading: () => null });
@@ -274,6 +281,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const mutedChatKeysRef = useRef(mutedChatKeys);
   mutedChatKeysRef.current = mutedChatKeys;
   const [radioByContext, setRadioByContext] = useState<Record<string, ChatRadioState>>({});
+  const [radioPickerOpen, setRadioPickerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('connecting');
   const [socketIssue, setSocketIssue] = useState('');
@@ -482,6 +490,50 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     []
   );
 
+  const startFilteredRadio = useCallback(
+    (contextKey: string, mood: RadioMood, language: RadioLanguage) => {
+      if (!contextKey || !user) return;
+      const now = Date.now();
+      emitRadioState(contextKey, {
+        queue: buildFilteredRadioQueue(mood, language),
+        index: 0,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+      });
+    },
+    [emitRadioState, user]
+  );
+
+  const startCustomRadio = useCallback(
+    (contextKey: string, videoId: string | null, playlistId: string | null) => {
+      if (!contextKey || !user) return;
+      const now = Date.now();
+      emitRadioState(contextKey, {
+        queue: [
+          {
+            videoId: videoId || 'jfKfPfyJRdk',
+            title: playlistId ? 'Custom YouTube Playlist' : 'Custom YouTube Track',
+            artist: `Started by ${user.username}`,
+            durationSec: 0,
+            mood: 'all' as never,
+            language: 'all' as never,
+          },
+        ],
+        index: 0,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+        playlistId,
+      });
+    },
+    [emitRadioState, user]
+  );
+
   const toggleRadioForContext = useCallback(
     (contextKey: string) => {
       if (!contextKey || !user) return;
@@ -493,9 +545,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         });
         return;
       }
+      if (contextKey.startsWith('dm:')) {
+        setRadioPickerOpen(true);
+        return;
+      }
       const now = Date.now();
       emitRadioState(contextKey, {
-        queue: buildShuffledRadioQueue(),
+        queue: [...LIVE_AUDIO_STATIONS, ...buildShuffledRadioQueue()],
         index: 0,
         playing: true,
         startedAt: now,
@@ -4503,6 +4559,26 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         ) : (
           <ImageLightbox media={viewedImage} onClose={() => setViewedImage(null)} />
         ))}
+
+      {radioPickerOpen && activeDraftKey && (
+        <RadioPickerModal
+          myUser={{ username: user.username, profileImage: user.profileImage, gender: user.gender }}
+          partnerUser={
+            selectedContact
+              ? { username: selectedContact.username, profileImage: selectedContact.profileImage, gender: selectedContact.gender }
+              : undefined
+          }
+          onStartCurated={(mood, language) => {
+            setRadioPickerOpen(false);
+            startFilteredRadio(activeDraftKey, mood, language);
+          }}
+          onStartCustom={(videoId, playlistId) => {
+            setRadioPickerOpen(false);
+            startCustomRadio(activeDraftKey, videoId, playlistId);
+          }}
+          onClose={() => setRadioPickerOpen(false)}
+        />
+      )}
 
       {youtubeModalOpen && (
         <YouTubeSearchModal

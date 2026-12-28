@@ -12,16 +12,19 @@ export interface ChatRadioState {
   pausedAtSec: number;
   hostUsername: string;
   updatedAt: number;
+  playlistId?: string | null;
 }
 
 interface YtPlayerLike {
   loadVideoById?: (opts: { videoId: string; startSeconds?: number }) => void;
+  loadPlaylist?: (opts: { list: string; listType: string; index?: number; startSeconds?: number }) => void;
   playVideo?: () => void;
   pauseVideo?: () => void;
   seekTo?: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume?: (volume: number) => void;
   mute?: () => void;
   unMute?: () => void;
+  getPlayerState?: () => number;
   destroy?: () => void;
 }
 
@@ -45,7 +48,7 @@ function getYouTubeConstructor():
 
 export default function ChatRadioBar({
   state,
-  subtitle = 'Top Bollywood',
+  subtitle = 'Top Hits',
   headless = false,
   onEnded,
   onClose,
@@ -55,8 +58,10 @@ export default function ChatRadioBar({
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YtPlayerLike | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastKeyRef = useRef('');
   const stateRef = useRef(state);
+  const mutedRef = useRef(muted);
   const onEndedRef = useRef(onEnded);
 
   useEffect(() => {
@@ -64,14 +69,63 @@ export default function ChatRadioBar({
   }, [state]);
 
   useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
 
   const currentTrack = state.queue[state.index % Math.max(1, state.queue.length)] || null;
+  const streamUrl = currentTrack?.streamUrl || '';
 
+  // Native <audio> engine for HTTPS live streams (supports true Android/iOS background & lock-screen play)
   useEffect(() => {
-    if (!currentTrack || !containerRef.current) return;
+    if (!currentTrack || !streamUrl) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
+      return;
+    }
+
+    let audio = audioRef.current;
+    if (!audio) {
+      audio = new Audio();
+      audio.preload = 'none';
+      audioRef.current = audio;
+    }
+    if (audio.src !== streamUrl) {
+      audio.src = streamUrl;
+    }
+    audio.volume = 0.85;
+    audio.muted = mutedRef.current;
+
+    const handleCanPlay = () => setAutoplayBlocked(false);
+    const handleError = () => onEndedRef.current();
+    audio.addEventListener('playing', handleCanPlay);
+    audio.addEventListener('error', handleError);
+
+    if (state.playing) {
+      void audio.play().catch(() => {
+        setAutoplayBlocked(true);
+      });
+    } else {
+      audio.pause();
+    }
+
+    return () => {
+      audio?.removeEventListener('playing', handleCanPlay);
+      audio?.removeEventListener('error', handleError);
+    };
+  }, [currentTrack, state.playing, streamUrl]);
+
+  // YouTube IFrame Audio Engine (in-viewport 1x1 so browser never throttles audio)
+  useEffect(() => {
+    if (!currentTrack || streamUrl || !containerRef.current) return;
     let cancelled = false;
+    let blockCheckTimer: number | null = null;
 
     const ensureYtScript = () =>
       new Promise<void>(resolve => {
@@ -102,7 +156,8 @@ export default function ChatRadioBar({
       const seekSec = state.playing
         ? Math.max(0, (Date.now() - state.startedAt) / 1000)
         : state.pausedAtSec || 0;
-      const applyKey = `${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
+      const playlistId = state.playlistId || '';
+      const applyKey = `${playlistId}:${currentTrack.videoId}:${state.playing ? '1' : '0'}:${state.updatedAt}`;
 
       if (!playerRef.current) {
         const hostEl = document.createElement('div');
@@ -111,26 +166,36 @@ export default function ChatRadioBar({
         playerRef.current = new YTPlayer(hostEl, {
           height: '1',
           width: '1',
-          videoId: currentTrack.videoId,
+          ...(playlistId ? {} : { videoId: currentTrack.videoId }),
           playerVars: {
             autoplay: state.playing ? 1 : 0,
             controls: 0,
             playsinline: 1,
             rel: 0,
-            start: Math.floor(seekSec),
+            ...(playlistId ? { listType: 'playlist', list: playlistId } : { start: Math.floor(seekSec) }),
           },
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
-              ev.target.setVolume?.(80);
-              if (muted) ev.target.mute?.();
+              ev.target.setVolume?.(85);
+              if (mutedRef.current) ev.target.mute?.();
+              else ev.target.unMute?.();
               if (stateRef.current.playing) {
                 ev.target.seekTo?.(seekSec, true);
                 ev.target.playVideo?.();
+                blockCheckTimer = window.setTimeout(() => {
+                  const st = ev.target.getPlayerState?.();
+                  if (st !== 1 && st !== 3 && stateRef.current.playing) {
+                    setAutoplayBlocked(true);
+                  }
+                }, 1600);
               }
             },
             onStateChange: (ev: { data: number }) => {
               if (ev.data === 0) onEndedRef.current();
               if (ev.data === 1) setAutoplayBlocked(false);
+            },
+            onError: () => {
+              onEndedRef.current();
             },
           },
         });
@@ -141,10 +206,17 @@ export default function ChatRadioBar({
       if (lastKeyRef.current !== applyKey) {
         lastKeyRef.current = applyKey;
         if (state.playing) {
-          playerRef.current.loadVideoById?.({
-            videoId: currentTrack.videoId,
-            startSeconds: Math.floor(seekSec),
-          });
+          if (mutedRef.current) playerRef.current.mute?.();
+          else playerRef.current.unMute?.();
+          playerRef.current.setVolume?.(85);
+          if (playlistId && playerRef.current.loadPlaylist) {
+            playerRef.current.loadPlaylist({ list: playlistId, listType: 'playlist', startSeconds: Math.floor(seekSec) });
+          } else {
+            playerRef.current.loadVideoById?.({
+              videoId: currentTrack.videoId,
+              startSeconds: Math.floor(seekSec),
+            });
+          }
           playerRef.current.playVideo?.();
         } else {
           playerRef.current.pauseVideo?.();
@@ -155,17 +227,26 @@ export default function ChatRadioBar({
     void syncPlayer();
     return () => {
       cancelled = true;
+      if (blockCheckTimer) window.clearTimeout(blockCheckTimer);
     };
-  }, [currentTrack, muted, state.pausedAtSec, state.playing, state.startedAt, state.updatedAt]);
+  }, [currentTrack, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl]);
 
   useEffect(() => {
     return () => {
       playerRef.current?.destroy?.();
       playerRef.current = null;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = muted;
+    }
     if (!playerRef.current) return;
     if (muted) playerRef.current.mute?.();
     else playerRef.current.unMute?.();
@@ -187,7 +268,7 @@ export default function ChatRadioBar({
         navigator.mediaSession.metadata = new MediaMetadata({
           title: currentTrack.title,
           artist: currentTrack.artist,
-          album: 'GosZip Bollywood Radio',
+          album: 'GosZip Radio',
           artwork: [
             {
               src: `https://i.ytimg.com/vi/${currentTrack.videoId}/hqdefault.jpg`,
@@ -209,22 +290,35 @@ export default function ChatRadioBar({
   }, [currentTrack, state.pausedAtSec, state.playing, state.startedAt]);
 
   if (!currentTrack) return null;
-  const pct = Math.min(100, Math.round((elapsedSec / Math.max(1, currentTrack.durationSec)) * 100));
+  const pct =
+    currentTrack.durationSec > 0
+      ? Math.min(100, Math.round((elapsedSec / currentTrack.durationSec) * 100))
+      : 100;
 
   return (
-    <div className={headless ? 'pointer-events-none fixed -left-[9999px] -top-[9999px] h-px w-px overflow-hidden opacity-0' : 'mb-1.5'}>
+    <div className={headless ? 'pointer-events-none fixed bottom-0 right-0 z-[1] h-px w-px overflow-hidden opacity-[0.002]' : 'mb-2'}>
       <div
         ref={containerRef}
         aria-hidden="true"
-        className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-px w-px overflow-hidden opacity-0"
+        className="pointer-events-none fixed bottom-0 right-0 z-[1] h-px w-px overflow-hidden opacity-[0.002]"
       />
       {!headless && (
-        <div className="ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-full border border-[var(--accent-border)] py-1 pl-1.5 pr-2 shadow-md">
-          <div className="flex items-center gap-2">
+        <div className="radio-bar-shell ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-full border border-[var(--accent-border)] py-1.5 pl-2 pr-2.5 shadow-lg">
+          {/* Ambient track aura */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-20 blur-xl"
+            style={{
+              backgroundImage: `url(https://i.ytimg.com/vi/${currentTrack.videoId}/hqdefault.jpg)`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+            }}
+          />
+          <div className="relative z-[1] flex items-center gap-2.5">
             {/* Compact spinning vinyl disc */}
             <div
-              className={`relative h-7 w-7 shrink-0 overflow-hidden rounded-full border border-[var(--accent-border)] shadow-sm will-change-transform ${
-                state.playing ? 'animate-[spin_9s_linear_infinite]' : ''
+              className={`relative h-8 w-8 shrink-0 overflow-hidden rounded-full border-2 border-[var(--accent-border)] shadow-sm will-change-transform ${
+                state.playing ? 'animate-[spin_8s_linear_infinite]' : ''
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -233,22 +327,19 @@ export default function ChatRadioBar({
                 alt={currentTrack.title}
                 className="h-full w-full object-cover"
               />
-              <span className="absolute inset-0 m-auto h-2 w-2 rounded-full border border-white/70 bg-[var(--surface-primary)]" />
+              <span className="absolute inset-0 m-auto h-2.5 w-2.5 rounded-full border border-white/80 bg-[var(--surface-primary)] shadow-inner" />
             </div>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
-                  {[7, 10, 5].map((h, i) => (
+                <span className="flex h-3 items-end gap-[2px]" aria-hidden="true">
+                  {[0, 1, 2, 3, 4].map(i => (
                     <span
                       key={i}
                       className={`w-[2px] rounded-full bg-[var(--accent)] ${
-                        state.playing ? 'animate-pulse' : 'opacity-40'
+                        state.playing ? 'radio-eq-bar' : 'h-[3px] opacity-40'
                       }`}
-                      style={{
-                        height: state.playing ? `${h}px` : '3px',
-                        animationDelay: `${i * 150}ms`,
-                      }}
+                      style={state.playing ? { animationDelay: `${i * 110}ms` } : undefined}
                     />
                   ))}
                 </span>
@@ -256,7 +347,7 @@ export default function ChatRadioBar({
                   {currentTrack.title}
                 </p>
               </div>
-              <p className="truncate text-[9px] leading-tight text-[var(--text-secondary)]">
+              <p className="truncate text-[9.5px] leading-tight text-[var(--text-secondary)]">
                 {currentTrack.artist} · {subtitle}
               </p>
             </div>
@@ -266,13 +357,18 @@ export default function ChatRadioBar({
                 <button
                   type="button"
                   onClick={() => {
+                    if (audioRef.current) {
+                      audioRef.current.muted = false;
+                      void audioRef.current.play().then(() => setAutoplayBlocked(false)).catch(() => {});
+                    }
                     playerRef.current?.unMute?.();
+                    playerRef.current?.setVolume?.(85);
                     playerRef.current?.playVideo?.();
                     setAutoplayBlocked(false);
                   }}
-                  className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[9px] font-semibold text-[var(--accent-text)]"
+                  className="animate-pulse rounded-full bg-[var(--cta-bg)] px-2.5 py-1 text-[9.5px] font-semibold text-[var(--cta-text)] shadow-sm"
                 >
-                  Unmute
+                  Tap Audio
                 </button>
               )}
               <button
@@ -280,24 +376,24 @@ export default function ChatRadioBar({
                 onClick={() => setMuted(m => !m)}
                 aria-label={muted ? 'Unmute radio' : 'Mute radio'}
                 title={muted ? 'Unmute' : 'Mute'}
-                className="grid h-6 w-6 place-items-center rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)]"
+                className="grid h-7 w-7 place-items-center rounded-full border border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-primary)] transition-transform hover:bg-[var(--accent-soft)] active:scale-90"
               >
-                {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close radio"
                 title="Stop radio"
-                className="grid h-6 w-6 place-items-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--danger)]/15 hover:text-[var(--danger)]"
+                className="grid h-7 w-7 place-items-center rounded-full text-[var(--text-muted)] transition-transform hover:bg-[var(--danger)]/15 hover:text-[var(--danger)] active:scale-90"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-[1.5px] overflow-hidden rounded-full bg-[var(--surface-secondary)]">
+          <div className="pointer-events-none absolute inset-x-4 bottom-0 z-[1] h-[2px] overflow-hidden rounded-full bg-[var(--surface-secondary)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-1000 ease-linear"
+              className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] via-fuchsia-400 to-[var(--accent)] transition-[width] duration-1000 ease-linear"
               style={{ width: `${pct}%` }}
             />
           </div>

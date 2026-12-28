@@ -409,7 +409,7 @@ export default function ChatComposer({
                         <Radio className={`h-4 w-4 text-fuchsia-400 ${radioActive ? 'animate-pulse' : ''}`} />
                         <span>
                           <span className="block font-medium">
-                            {radioActive ? 'Radio playing' : 'Bollywood Radio'}
+                            {radioActive ? 'Radio playing' : 'Radio'}
                           </span>
                           <span className="mt-0.5 block text-[10px] text-[var(--text-secondary)]">
                             Synced audio-only hits
