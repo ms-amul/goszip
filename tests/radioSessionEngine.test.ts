@@ -56,7 +56,7 @@ test('play while playing does not restart track; simultaneous next/ended command
   assert.equal(ended1.changed, true);
   assert.equal(ended2.changed, false);
   assert.equal(ended2.deduped, true);
-  assert.equal(ended2.state?.index, 1);
+  assert.equal(ended2.state?.version, ended1.state?.version);
 
   // Previous returns to the actual history track
   const prev = engine.applyCommand('room:r-test2', { type: 'prev', commandId: 'prev-1' }, 31_000);
@@ -79,13 +79,13 @@ test('isolates sessions across rooms and personal chats, and stops on last liste
     socketId: 'sB',
     context: 'personal',
     hostUsername: 'Bob',
-    playlistId: 'telugu-hits',
+    playlistId: 'telugu-latest-hits',
     now: 1000,
   });
 
   assert.notEqual(roomA.state.sessionId, dmAB.state.sessionId);
   assert.equal(roomA.state.playlistId, 'bollywood-trending');
-  assert.equal(dmAB.state.playlistId, 'telugu-hits');
+  assert.equal(dmAB.state.playlistId, 'telugu-latest-hits');
 
   // Joining existing room mid-track does not restart or reshuffle
   const midJoin = engine.joinSession({
@@ -104,10 +104,11 @@ test('isolates sessions across rooms and personal chats, and stops on last liste
   const sameSwitch = engine.applyCommand('room:r-a', { type: 'switch_playlist', playlistId: 'bollywood-trending', commandId: 'sw-same' });
   assert.equal(sameSwitch.changed, false);
 
-  // Switching to different playlist updates queue
-  const diffSwitch = engine.applyCommand('room:r-a', { type: 'switch_playlist', playlistId: 'bollywood-sad', commandId: 'sw-diff' });
+  // Switching to different playlist updates queue & official youtubePlaylistId
+  const diffSwitch = engine.applyCommand('room:r-a', { type: 'switch_playlist', playlistId: 'bollywood-sad-breakup', commandId: 'sw-diff' });
   assert.equal(diffSwitch.changed, true);
-  assert.equal(diffSwitch.state?.playlistId, 'bollywood-sad');
+  assert.equal(diffSwitch.state?.playlistId, 'bollywood-sad-breakup');
+  assert.equal(diffSwitch.state?.customPlaylistId, 'PLinVjP-aRmlutVqWt3iaQpkbFaMRp0uWv');
 
   const leave1 = engine.leaveSession('room:r-a', 'sA');
   assert.equal(leave1.stopped, false);

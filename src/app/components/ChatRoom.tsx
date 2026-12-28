@@ -45,6 +45,7 @@ import {
   writeCachedSiteTheme,
   type SiteThemeConfig,
 } from '@/lib/siteTheme';
+import { getPlaylistById, getPlaylistsForContext } from '@/lib/musicPlaylists';
 import {
   LIVE_AUDIO_STATIONS,
   buildFilteredRadioQueue,
@@ -490,6 +491,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const startPlaylistRadio = useCallback(
     (contextKey: string, playlistId: string) => {
       if (!contextKey || !user) return;
+      const pl = getPlaylistById(playlistId);
       const now = getSyncNow();
       const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
       emitRadioState(contextKey, {
@@ -500,6 +502,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         pausedAtSec: 0,
         hostUsername: user.username,
         updatedAt: now,
+        ...(pl?.youtubePlaylistId ? { playlistId: pl.youtubePlaylistId } : {}),
       });
     },
     [emitRadioState, user]
@@ -509,16 +512,32 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     (contextKey: string, mood: RadioMood, language: RadioLanguage) => {
       if (!contextKey || !user) return;
       const now = getSyncNow();
-      // Schedule start slightly ahead so both peers buffer first and drop on the same beat
       const startAt = contextKey.startsWith('dm:') ? now + 900 : now;
+      const matching = getPlaylistsForContext('personal', {
+        mood: mood === 'all' ? undefined : mood,
+        language: language === 'all' ? undefined : language,
+      });
+      const officialPl = matching.find(p => Boolean(p.youtubePlaylistId));
       emitRadioState(contextKey, {
-        queue: buildFilteredRadioQueue(mood, language),
+        queue: officialPl
+          ? [
+              {
+                videoId: 'jfKfPfyJRdk',
+                title: officialPl.name,
+                artist: officialPl.description || 'Official YouTube Playlist',
+                durationSec: 0,
+                mood: 'chill',
+                language: 'hindi',
+              },
+            ]
+          : buildFilteredRadioQueue(mood, language),
         index: 0,
         playing: true,
         startedAt: startAt,
         pausedAtSec: 0,
         hostUsername: user.username,
         updatedAt: now,
+        ...(officialPl?.youtubePlaylistId ? { playlistId: officialPl.youtubePlaylistId } : {}),
       });
     },
     [emitRadioState, user]

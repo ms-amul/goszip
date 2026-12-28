@@ -114,3 +114,27 @@ test('filters disabled and empty playlists gracefully and supports mood/language
   const teluguRomantic = getPlaylistsForContext('personal', { mood: 'romantic', language: 'Telugu' });
   assert.ok(teluguRomantic.length >= 1);
 });
+
+test('accepts official youtubePlaylistId without manual track list', () => {
+  const validated = validateMusicPlaylistConfig({
+    version: 1,
+    defaultLanguage: 'Hindi',
+    defaultPlaylistId: 'yt-official',
+    categories: [{ id: 'c1', name: 'Cat' }],
+    playlists: [
+      {
+        id: 'yt-official',
+        name: 'Official YT Hitlist',
+        category: 'c1',
+        language: ['Hindi'],
+        moods: ['party'],
+        contexts: ['room', 'personal'],
+        enabled: true,
+        youtubePlaylistId: 'PL4fGSI1pDJn60r0nQqs6TqP-Tq6238bV9',
+      },
+    ],
+  });
+
+  assert.equal(validated.playlists.length, 1);
+  assert.equal(validated.playlists[0].youtubePlaylistId, 'PL4fGSI1pDJn60r0nQqs6TqP-Tq6238bV9');
+});

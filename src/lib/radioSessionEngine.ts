@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getMusicCatalog } from '@/lib/musicPlaylists';
+import { getMusicCatalog, getPlaylistById } from '@/lib/musicPlaylists';
 import {
   buildShuffledRadioQueue,
   getTracksForPlaylistId,
@@ -104,6 +104,7 @@ export class RadioSessionEngine {
 
     const catalog = getMusicCatalog();
     const resolvedPlaylistId = playlistId || catalog.defaultPlaylistId;
+    const plConfig = getPlaylistById(resolvedPlaylistId);
     const rawTracks = getTracksForPlaylistId(resolvedPlaylistId);
     const avoidTrackId = this.recentLastTrackBySession.get(sessionKey) || null;
     const queue = buildShuffledRadioQueue(rawTracks, avoidTrackId);
@@ -113,6 +114,7 @@ export class RadioSessionEngine {
       sessionId: randomUUID(),
       context,
       playlistId: resolvedPlaylistId,
+      ...(plConfig?.youtubePlaylistId ? { customPlaylistId: plConfig.youtubePlaylistId } : {}),
       queue,
       index: 0,
       history: queue[0] ? [queue[0]] : [],
@@ -287,13 +289,14 @@ export class RadioSessionEngine {
     }
 
     if (command.type === 'switch_playlist') {
+      const nextPl = getPlaylistById(command.playlistId);
       // Do not restart the currently playing track if the same playlist is selected again
-      if (command.playlistId === session.playlistId && !session.customPlaylistId) {
+      if (command.playlistId === session.playlistId && (session.customPlaylistId || null) === (nextPl?.youtubePlaylistId || null)) {
         return { state: this.toPublicState(session), changed: false, deduped: false };
       }
       const rawTracks = getTracksForPlaylistId(command.playlistId);
       session.playlistId = command.playlistId;
-      session.customPlaylistId = null;
+      session.customPlaylistId = nextPl?.youtubePlaylistId || null;
       session.queue = buildShuffledRadioQueue(rawTracks, currentTrack?.videoId || null);
       session.index = 0;
       session.history = session.queue[0] ? [session.queue[0]] : [];

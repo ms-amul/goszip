@@ -55,7 +55,8 @@ const PlaylistSchema = z.object({
   order: z.number().int().optional().default(999),
   coverImage: z.string().url().optional(),
   tags: z.array(z.string().trim().min(1)).optional().default([]),
-  tracks: z.array(TrackSchema),
+  youtubePlaylistId: z.string().trim().min(8).max(80).optional(),
+  tracks: z.array(TrackSchema).optional().default([]),
 });
 
 const CatalogSchema = z.object({
@@ -91,7 +92,7 @@ export function validateMusicPlaylistConfig(input: unknown): MusicCatalogConfig 
       seenTrackIds.add(track.id);
     }
 
-    if (pl.enabled && pl.tracks.length > 0) {
+    if (pl.enabled && (pl.tracks.length > 0 || Boolean(pl.youtubePlaylistId))) {
       validPlaylists.push(pl);
     }
   }

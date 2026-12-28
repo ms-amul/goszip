@@ -39,6 +39,7 @@ interface RadioState {
   kind: 'radio:state';
   sessionId?: string;
   playlistId?: string;
+  customPlaylistId?: string | null;
   version?: number;
   queue: RadioTrack[];
   index: number;
@@ -57,6 +58,7 @@ interface ListenerPeer {
 
 interface YtPlayerLike {
   loadVideoById?: (opts: { videoId: string; startSeconds?: number }) => void;
+  loadPlaylist?: (opts: { list: string; listType: string; index?: number; startSeconds?: number }) => void;
   cueVideoById?: (opts: { videoId: string; startSeconds?: number }) => void;
   playVideo?: () => void;
   pauseVideo?: () => void;
@@ -519,7 +521,8 @@ export default function RadioRoomWorkspace({
       const seekSec = radioState?.playing
         ? Math.max(0, (getSyncNow() - radioState.startedAt) / 1000)
         : radioState?.pausedAtSec || 0;
-      const applyKey = `${currentTrack.videoId}:${radioState?.playing ? '1' : '0'}:${radioState?.updatedAt}`;
+      const ytPlaylistId = radioState?.customPlaylistId || '';
+      const applyKey = `${ytPlaylistId}:${currentTrack.videoId}:${radioState?.playing ? '1' : '0'}:${radioState?.updatedAt}`;
 
       if (!playerRef.current) {
         const hostEl = document.createElement('div');
@@ -528,13 +531,13 @@ export default function RadioRoomWorkspace({
         playerRef.current = new YTPlayer(hostEl, {
           height: '1',
           width: '1',
-          videoId: currentTrack.videoId,
+          ...(ytPlaylistId ? {} : { videoId: currentTrack.videoId }),
           playerVars: {
             autoplay: radioState?.playing ? 1 : 0,
             controls: 0,
             playsinline: 1,
             rel: 0,
-            start: Math.floor(seekSec),
+            ...(ytPlaylistId ? { listType: 'playlist', list: ytPlaylistId, loop: 1 } : { start: Math.floor(seekSec) }),
           },
           events: {
             onReady: (ev: { target: YtPlayerLike }) => {
@@ -575,10 +578,14 @@ export default function RadioRoomWorkspace({
       if (lastAppliedKeyRef.current !== applyKey) {
         lastAppliedKeyRef.current = applyKey;
         if (radioState?.playing) {
-          playerRef.current.loadVideoById?.({
-            videoId: currentTrack.videoId,
-            startSeconds: Math.floor(seekSec),
-          });
+          if (ytPlaylistId && playerRef.current.loadPlaylist) {
+            playerRef.current.loadPlaylist({ list: ytPlaylistId, listType: 'playlist', startSeconds: Math.floor(seekSec) });
+          } else {
+            playerRef.current.loadVideoById?.({
+              videoId: currentTrack.videoId,
+              startSeconds: Math.floor(seekSec),
+            });
+          }
           playerRef.current.playVideo?.();
         } else {
           playerRef.current.pauseVideo?.();
@@ -590,7 +597,7 @@ export default function RadioRoomWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [currentTrack, handleSkip, muted, radioState?.pausedAtSec, radioState?.playing, radioState?.startedAt, radioState?.updatedAt, volume]);
+  }, [currentTrack, handleSkip, muted, radioState?.customPlaylistId, radioState?.pausedAtSec, radioState?.playing, radioState?.startedAt, radioState?.updatedAt, volume]);
 
   // Destroy player only on unmount
   useEffect(() => {
@@ -832,7 +839,7 @@ export default function RadioRoomWorkspace({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{pl.name}</p>
                         <p className="truncate text-[10px] text-[var(--text-secondary)]">
-                          {pl.language.join(' · ')} · {pl.tracks.length} tracks
+                          {pl.language.join(' · ')} · {pl.youtubePlaylistId ? 'Live YouTube Playlist' : `${pl.tracks.length} tracks`}
                         </p>
                       </div>
                       <span className="shrink-0 rounded-full bg-[var(--cta-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cta-text)]">

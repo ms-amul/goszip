@@ -84,7 +84,7 @@ function buildDeduplicatedCatalogTracks(): RadioTrack[] {
       tracks.push(mapConfigTrack(tr, primaryMood, primaryLang));
     }
   }
-  return tracks;
+  return tracks.length > 0 ? tracks : LIVE_AUDIO_STATIONS;
 }
 
 // Derived from src/config/musicPlaylists.json (single source of truth)
@@ -95,6 +95,18 @@ export function getTracksForPlaylistId(playlistId: string): RadioTrack[] {
   if (!pl) return BOLLYWOOD_TOP_PLAYLIST;
   const primaryMood = (pl.moods[0]?.toLowerCase() || 'chill') as Exclude<RadioMood, 'all'>;
   const primaryLang = (pl.language[0]?.toLowerCase() || 'hindi') as Exclude<RadioLanguage, 'all'>;
+  if (pl.tracks.length === 0 && pl.youtubePlaylistId) {
+    return [
+      {
+        videoId: 'jfKfPfyJRdk',
+        title: pl.name,
+        artist: pl.description || 'Official YouTube Playlist',
+        durationSec: 0,
+        mood: primaryMood,
+        language: primaryLang,
+      },
+    ];
+  }
   return pl.tracks.map(t => mapConfigTrack(t, primaryMood, primaryLang));
 }
 

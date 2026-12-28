@@ -27,6 +27,7 @@ interface YtPlayerLike {
   unMute?: () => void;
   getPlayerState?: () => number;
   getCurrentTime?: () => number;
+  getVideoData?: () => { video_id?: string; title?: string; author?: string };
   setPlaybackRate?: (suggestedRate: number) => void;
   destroy?: () => void;
 }
@@ -59,6 +60,7 @@ export default function ChatRadioBar({
   const [muted, setMuted] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YtPlayerLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -217,6 +219,16 @@ export default function ChatRadioBar({
             },
             onStateChange: (ev: { data: number; target: YtPlayerLike }) => {
               if (ev.data === 0) onEndedRef.current();
+              if (ev.data === 1 || ev.data === 3 || ev.data === 5) {
+                const vData = ev.target.getVideoData?.();
+                if (vData?.video_id) {
+                  setLiveVideoMeta({
+                    videoId: vData.video_id,
+                    title: vData.title || '',
+                    author: vData.author || '',
+                  });
+                }
+              }
               if (ev.data === 1) {
                 setAutoplayBlocked(false);
                 if (!needsInitialSyncRef.current) return;
@@ -292,6 +304,10 @@ export default function ChatRadioBar({
     else playerRef.current.unMute?.();
   }, [muted]);
 
+  const displayVideoId = (!streamUrl && liveVideoMeta?.videoId) || currentTrack?.videoId || '';
+  const displayTitle = (!streamUrl && liveVideoMeta?.title) || currentTrack?.title || '';
+  const displayArtist = (!streamUrl && liveVideoMeta?.author) || currentTrack?.artist || '';
+
   useEffect(() => {
     if (!currentTrack) return;
     const tick = () => {
@@ -357,12 +373,12 @@ export default function ChatRadioBar({
       try {
         navigator.mediaSession.playbackState = state.playing ? 'playing' : 'paused';
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: currentTrack.title,
-          artist: currentTrack.artist,
+          title: displayTitle,
+          artist: displayArtist,
           album: 'GosZip Radio',
           artwork: [
             {
-              src: `https://i.ytimg.com/vi/${currentTrack.videoId}/hqdefault.jpg`,
+              src: `https://i.ytimg.com/vi/${displayVideoId}/hqdefault.jpg`,
               sizes: '480x360',
               type: 'image/jpeg',
             },
@@ -386,7 +402,7 @@ export default function ChatRadioBar({
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
     };
-  }, [currentTrack, state.pausedAtSec, state.playing, state.startedAt]);
+  }, [currentTrack, displayArtist, displayTitle, displayVideoId, state.pausedAtSec, state.playing, state.startedAt]);
 
   if (!currentTrack) return null;
   const pct =
@@ -403,13 +419,13 @@ export default function ChatRadioBar({
         className="pointer-events-none fixed bottom-0 right-0 z-[1] h-[2px] w-[2px] overflow-hidden opacity-[0.01]"
       />
       {!headless && (
-        <div className="radio-bar-shell ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-full border border-[var(--accent-border)] py-1.5 pl-2 pr-2.5 shadow-lg">
+        <div className="radio-bar-shell ios-glass-tile relative mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--accent-border)] py-1.5 pl-2 pr-2.5 shadow-lg">
           {/* Ambient track aura */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 opacity-20 blur-xl"
             style={{
-              backgroundImage: `url(https://i.ytimg.com/vi/${currentTrack.videoId}/hqdefault.jpg)`,
+              backgroundImage: `url(https://i.ytimg.com/vi/${displayVideoId}/hqdefault.jpg)`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
             }}
@@ -423,8 +439,11 @@ export default function ChatRadioBar({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`https://i.ytimg.com/vi/${currentTrack.videoId}/hqdefault.jpg`}
-                alt={currentTrack.title}
+                key={displayVideoId}
+                src={`https://i.ytimg.com/vi/${displayVideoId}/hqdefault.jpg`}
+                alt={displayTitle}
+                loading="eager"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
               <span className="absolute inset-0 m-auto h-2.5 w-2.5 rounded-full border border-white/80 bg-[var(--surface-primary)] shadow-inner" />
@@ -444,11 +463,11 @@ export default function ChatRadioBar({
                   ))}
                 </span>
                 <p className="truncate text-[11px] font-semibold leading-tight text-[var(--text-primary)]">
-                  {currentTrack.title}
+                  {displayTitle}
                 </p>
               </div>
               <p className="truncate text-[9.5px] leading-tight text-[var(--text-secondary)]">
-                {currentTrack.artist} · {subtitle}
+                {displayArtist} · {subtitle}
               </p>
             </div>
 

@@ -1,50 +1,50 @@
 {
-  "version": 1,
+  "version": 2,
   "defaultLanguage": "Hindi",
   "defaultPlaylistId": "bollywood-trending",
   "categories": [
     {
       "id": "trending",
       "name": "Trending Now",
-      "description": "Popular & viral Hindi hits",
+      "description": "Auto-updated official charts & latest releases",
       "icon": "trending-up"
     },
     {
       "id": "romantic",
       "name": "Romantic",
-      "description": "Love songs & soulful melodies",
+      "description": "Evergreen love songs & melodies",
       "icon": "heart"
     },
     {
       "id": "party",
       "name": "Party & Dance",
-      "description": "High-energy dance & club anthems",
+      "description": "High-energy dance & club playlists",
       "icon": "music"
     },
     {
       "id": "sad",
       "name": "Sad & Emotional",
-      "description": "Heartbreak & slow melodies",
+      "description": "Heartbreak & emotional feels",
       "icon": "cloud-rain"
     },
     {
       "id": "chill",
       "name": "Chill & Lo-Fi",
-      "description": "Acoustic, late-night & lo-fi beats",
+      "description": "Lo-fi, sleep & focus sessions",
       "icon": "headphones"
     },
     {
       "id": "retro",
-      "name": "Retro & Classics",
-      "description": "Evergreen classics & nostalgia",
+      "name": "90s & Classics",
+      "description": "Iconic 90s Bollywood & nostalgia",
       "icon": "disc"
     }
   ],
   "playlists": [
     {
       "id": "bollywood-trending",
-      "name": "Bollywood Trending",
-      "description": "Popular Bollywood hits & crowd favorites",
+      "name": "Bollywood Hitlist",
+      "description": "Official YouTube Music trending Hindi hits",
       "category": "trending",
       "language": ["Hindi"],
       "moods": ["energetic", "happy", "party"],
@@ -52,142 +52,162 @@
       "enabled": true,
       "shuffle": true,
       "order": 1,
-      "tags": ["bollywood", "hits"],
-      "tracks": [
-        { "id": "BddP6PYo2gs", "title": "Kesariya", "artist": "Arijit Singh · Brahmastra", "durationSec": 268 },
-        { "id": "huxhqphtDrM", "title": "Besharam Rang", "artist": "Shilpa Rao · Pathaan", "durationSec": 194 },
-        { "id": "LK7-_dgAVQE", "title": "Tauba Tauba", "artist": "Karan Aujla · Bad Newz", "durationSec": 207 },
-        { "id": "5Eqb_-j3FDA", "title": "Pasoori", "artist": "Ali Sethi, Shae Gill · Coke Studio", "durationSec": 224 }
-      ]
+      "tags": ["official", "trending"],
+      "youtubePlaylistId": "PL4fGSI1pDJn60r0nQqs6TqP-Tq6238bV9"
     },
     {
-      "id": "bollywood-romantic",
-      "name": "Evergreen Romantic Bollywood",
-      "description": "Love songs and timeless Hindi melodies",
+      "id": "bollywood-90s-romantic",
+      "name": "Evergreen Bollywood Romantic",
+      "description": "T-Series Classics evergreen romantic hits",
       "category": "romantic",
       "language": ["Hindi"],
-      "moods": ["romantic", "chill"],
+      "moods": ["romantic", "nostalgic", "chill"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
       "order": 2,
-      "tags": ["love", "duets"],
-      "tracks": [
-        { "id": "BddP6PYo2gs", "title": "Kesariya", "artist": "Arijit Singh · Brahmastra", "durationSec": 268 },
-        { "id": "Umqb9KENgmk", "title": "Tum Hi Ho", "artist": "Arijit Singh · Aashiqui 2", "durationSec": 262 },
-        { "id": "g6fnFALEseI", "title": "Kesariya (Acoustic)", "artist": "Pritam, Arijit Singh", "durationSec": 230 },
-        { "id": "sK7riqg2mr4", "title": "Agar Tum Saath Ho", "artist": "Alka Yagnik, Arijit Singh · Tamasha", "durationSec": 341 }
-      ]
+      "tags": ["official", "evergreen"],
+      "youtubePlaylistId": "PL6VikFWYkZntwGEOxW1mBAXM797ne4hwp"
     },
     {
-      "id": "bollywood-party",
-      "name": "Bollywood Party & Dance",
-      "description": "High-energy dance & sangeet anthems",
+      "id": "bollywood-90s-iconic",
+      "name": "Iconic 90s Bollywood",
+      "description": "Tips Official 90s nostalgia & timeless hits",
+      "category": "retro",
+      "language": ["Hindi"],
+      "moods": ["nostalgic", "romantic", "happy"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 3,
+      "tags": ["90s", "retro"],
+      "youtubePlaylistId": "PLinVjP-aRmlusofPN23SlWkMut4rvwx4H"
+    },
+    {
+      "id": "bollywood-party-dance",
+      "name": "Bollywood Party & 90s Dance",
+      "description": "Tips Official non-stop dance & party hits",
       "category": "party",
       "language": ["Hindi", "Punjabi"],
       "moods": ["party", "energetic", "happy"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 3,
-      "tags": ["dance", "club"],
-      "tracks": [
-        { "id": "k4yXQkG2s1E", "title": "Kala Chashma", "artist": "Badshah, Neha Kakkar", "durationSec": 187 },
-        { "id": "huxhqphtDrM", "title": "Besharam Rang", "artist": "Shilpa Rao · Pathaan", "durationSec": 194 },
-        { "id": "e_vl5aFXB4Q", "title": "Akh Lad Jaave", "artist": "Jubin Nautiyal, Asees Kaur", "durationSec": 180 },
-        { "id": "VNs_cCtdbPc", "title": "Brown Munde", "artist": "AP Dhillon · Gurinder Gill", "durationSec": 254 },
-        { "id": "LK7-_dgAVQE", "title": "Tauba Tauba", "artist": "Karan Aujla · Bad Newz", "durationSec": 207 }
-      ]
+      "order": 4,
+      "tags": ["dance", "party"],
+      "youtubePlaylistId": "PLinVjP-aRmlvSXqt2qn5-eo1-LpSI6YYD"
     },
     {
-      "id": "bollywood-sad",
-      "name": "Bollywood Heartbreak",
-      "description": "Emotional melodies & slow sad classics",
+      "id": "bollywood-sad-breakup",
+      "name": "Bollywood Breakup Feels",
+      "description": "Tips Official heartbreak & soulful melodies",
       "category": "sad",
       "language": ["Hindi"],
       "moods": ["sad", "nostalgic"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
-      "order": 4,
-      "tags": ["emotional", "heartbreak"],
-      "tracks": [
-        { "id": "sK7riqg2mr4", "title": "Agar Tum Saath Ho", "artist": "Alka Yagnik, Arijit Singh · Tamasha", "durationSec": 341 },
-        { "id": "VOLKJJvfAbg", "title": "Bekhayali", "artist": "Sachet-Parampara · Kabir Singh", "durationSec": 371 },
-        { "id": "fWQpb6T89d4", "title": "Chale Aana", "artist": "Armaan Malik · De De Pyaar De", "durationSec": 271 }
-      ]
-    },
-    {
-      "id": "bollywood-chill",
-      "name": "Chill & Acoustic Bollywood",
-      "description": "Soft acoustic, late-night & focus vibes",
-      "category": "chill",
-      "language": ["Hindi", "Punjabi"],
-      "moods": ["chill", "focus", "nostalgic"],
-      "contexts": ["room", "personal"],
-      "enabled": true,
-      "shuffle": true,
       "order": 5,
-      "tags": ["acoustic", "late-night"],
-      "tracks": [
-        { "id": "g6fnFALEseI", "title": "Kesariya (Acoustic)", "artist": "Pritam, Arijit Singh", "durationSec": 230 },
-        { "id": "abiL84EAWSY", "title": "Sultan", "artist": "Sukhwinder Singh, Shadab Faridi", "durationSec": 280 },
-        { "id": "5Eqb_-j3FDA", "title": "Pasoori", "artist": "Ali Sethi, Shae Gill · Coke Studio", "durationSec": 224 }
-      ]
+      "tags": ["sad", "heartbreak"],
+      "youtubePlaylistId": "PLinVjP-aRmlutVqWt3iaQpkbFaMRp0uWv"
     },
     {
-      "id": "telugu-hits",
-      "name": "Telugu Hits & Melodies",
-      "description": "Romantic Telugu melodies & party bangers",
+      "id": "bollywood-energetic",
+      "name": "Motivational & Energetic Hindi",
+      "description": "Tips Official high-energy & uplifting tracks",
       "category": "trending",
-      "language": ["Telugu"],
-      "moods": ["romantic", "party", "happy"],
+      "language": ["Hindi"],
+      "moods": ["energetic", "focus", "happy"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
       "order": 6,
-      "tags": ["tollywood", "telugu"],
-      "tracks": [
-        { "id": "9g2tgsYDUnE", "title": "Inthandham", "artist": "SPB Charan · Sita Ramam", "durationSec": 215 },
-        { "id": "YO7rue3nKX0", "title": "Butta Bomma", "artist": "Armaan Malik · Ala Vaikunthapurramuloo", "durationSec": 198 },
-        { "id": "wFAj0pW6xX0", "title": "Ramuloo Ramulaa", "artist": "Anurag Kulkarni · Ala Vaikunthapurramuloo", "durationSec": 245 }
-      ]
+      "tags": ["energetic", "focus"],
+      "youtubePlaylistId": "PLinVjP-aRmlsCFh7-yyQWRgZh8H9l84QZ"
     },
     {
-      "id": "punjabi-vibes",
-      "name": "Punjabi Club & Chill",
-      "description": "Punjabi chart-toppers & late-night drives",
-      "category": "party",
-      "language": ["Punjabi"],
-      "moods": ["party", "energetic", "chill"],
+      "id": "telugu-latest-hits",
+      "name": "Telugu Latest Hits",
+      "description": "T-Series Telugu official jukebox & hits",
+      "category": "trending",
+      "language": ["Telugu"],
+      "moods": ["party", "energetic", "happy", "romantic"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
       "order": 7,
-      "tags": ["punjabi", "bhangra"],
-      "tracks": [
-        { "id": "VNs_cCtdbPc", "title": "Brown Munde", "artist": "AP Dhillon · Gurinder Gill", "durationSec": 254 },
-        { "id": "LK7-_dgAVQE", "title": "Tauba Tauba", "artist": "Karan Aujla · Bad Newz", "durationSec": 207 },
-        { "id": "5Eqb_-j3FDA", "title": "Pasoori", "artist": "Ali Sethi, Shae Gill · Coke Studio", "durationSec": 224 }
-      ]
+      "tags": ["tollywood", "telugu"],
+      "youtubePlaylistId": "PLTtJUIuknk90dYEaMflKmpnTwdUcrJCDr"
     },
     {
-      "id": "english-lofi-focus",
-      "name": "English Lo-Fi & Global",
-      "description": "Study beats, synthwave & global party hits",
+      "id": "telugu-lofi-chill",
+      "name": "Telugu Lo-Fi & Chill",
+      "description": "Late-night Telugu lo-fi & romantic vibes",
       "category": "chill",
-      "language": ["English"],
-      "moods": ["chill", "focus", "party"],
+      "language": ["Telugu"],
+      "moods": ["chill", "romantic", "focus"],
       "contexts": ["room", "personal"],
       "enabled": true,
       "shuffle": true,
       "order": 8,
+      "tags": ["telugu", "lofi"],
+      "youtubePlaylistId": "PLzmeulszA4Q3eGxUxhVn1h0hwtiObzfsT"
+    },
+    {
+      "id": "tamil-hits",
+      "name": "Tamil Top Hits",
+      "description": "T-Series Tamil official hit video playlist",
+      "category": "party",
+      "language": ["Tamil"],
+      "moods": ["party", "energetic", "happy"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 9,
+      "tags": ["tamil", "kollywood"],
+      "youtubePlaylistId": "PLJKJ4EHc1hykF_yxnyvoWPf-nhclMPLiG"
+    },
+    {
+      "id": "tamil-lofi",
+      "name": "Tamil Lo-Fi Mix",
+      "description": "Relaxing Tamil lo-fi & chill melodies",
+      "category": "chill",
+      "language": ["Tamil"],
+      "moods": ["chill", "romantic", "focus"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 10,
+      "tags": ["tamil", "lofi"],
+      "youtubePlaylistId": "PLBYtTyeevqOxjeqsVWgWFynliRZvnlIp5"
+    },
+    {
+      "id": "english-lofi-focus",
+      "name": "Lofi Girl · Study & Focus",
+      "description": "Official Lofi Girl chill beats to focus to",
+      "category": "chill",
+      "language": ["English"],
+      "moods": ["focus", "chill"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 11,
       "tags": ["lofi", "focus"],
-      "tracks": [
-        { "id": "jfKfPfyJRdk", "title": "Lofi Hip Hop Radio", "artist": "Lofi Girl · Study & Relax", "durationSec": 0 },
-        { "id": "4xDzrJKXOOY", "title": "Synthwave Chill", "artist": "Lofi Girl · Late Night", "durationSec": 0 },
-        { "id": "kJQP7kiw5Fk", "title": "Despacito", "artist": "Luis Fonsi ft. Daddy Yankee", "durationSec": 282 }
-      ]
+      "youtubePlaylistId": "PL6NdkXsPL07LBOz-XhgCJJGlI4jarMKzp"
+    },
+    {
+      "id": "english-chill-sleep",
+      "name": "Lofi Girl · Bedtime & Chill",
+      "description": "Official Lofi Girl late-night ambient beats",
+      "category": "chill",
+      "language": ["English"],
+      "moods": ["chill", "sad", "nostalgic"],
+      "contexts": ["room", "personal"],
+      "enabled": true,
+      "shuffle": true,
+      "order": 12,
+      "tags": ["lofi", "sleep"],
+      "youtubePlaylistId": "PL6NdkXsPL07Iz7bAfbnSv9vcklf4OxPti"
     }
   ]
 }

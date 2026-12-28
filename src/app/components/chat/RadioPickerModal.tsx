@@ -338,7 +338,7 @@ export default function RadioPickerModal({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{pl.name}</p>
                           <p className="truncate text-[10px] text-[var(--text-secondary)]">
-                            {pl.language.join(' · ')} · {pl.tracks.length} tracks
+                            {pl.language.join(' · ')} · {pl.youtubePlaylistId ? 'Live YouTube Playlist' : `${pl.tracks.length} tracks`}
                           </p>
                         </div>
                         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--cta-bg)] text-[var(--cta-text)]">
