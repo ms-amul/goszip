@@ -33,10 +33,21 @@ export interface LiveGameSnapshot {
   processedActionIds: Set<string>;
 }
 
+export interface DmRadioSession {
+  pairKey: string;
+  userIds: [string, string];
+  hostUserId: string;
+  state: Record<string, unknown>;
+  updatedAt: number;
+}
+
+const DM_RADIO_TTL_MS = 12 * 60 * 60 * 1000;
+
 const globalHub = globalThis as typeof globalThis & {
   __goszipLocalPeers?: Map<string, LocalPeer>;
   __goszipLiveRooms?: Map<string, Map<string, LiveRoomPeerState>>;
   __goszipLiveGameStates?: Map<string, LiveGameSnapshot>;
+  __goszipActiveDmRadios?: Map<string, DmRadioSession>;
 };
 
 export const localPeers: Map<string, LocalPeer> =
@@ -47,6 +58,63 @@ export const liveRooms: Map<string, Map<string, LiveRoomPeerState>> =
 
 export const liveGameStates: Map<string, LiveGameSnapshot> =
   globalHub.__goszipLiveGameStates ?? (globalHub.__goszipLiveGameStates = new Map<string, LiveGameSnapshot>());
+
+export const activeDmRadios: Map<string, DmRadioSession> =
+  globalHub.__goszipActiveDmRadios ?? (globalHub.__goszipActiveDmRadios = new Map<string, DmRadioSession>());
+
+export function dmRadioPairKey(userA: string, userB: string): string {
+  return userA < userB ? `${userA}:${userB}` : `${userB}:${userA}`;
+}
+
+export function setActiveDmRadio(
+  userA: string,
+  userB: string,
+  hostUserId: string,
+  state: Record<string, unknown>
+): DmRadioSession {
+  const pairKey = dmRadioPairKey(userA, userB);
+  const session: DmRadioSession = {
+    pairKey,
+    userIds: userA < userB ? [userA, userB] : [userB, userA],
+    hostUserId,
+    state,
+    updatedAt: Date.now(),
+  };
+  activeDmRadios.set(pairKey, session);
+  return session;
+}
+
+export function getActiveDmRadio(userA: string, userB: string): DmRadioSession | null {
+  const pairKey = dmRadioPairKey(userA, userB);
+  const session = activeDmRadios.get(pairKey);
+  if (!session) return null;
+  if (Date.now() - session.updatedAt > DM_RADIO_TTL_MS) {
+    activeDmRadios.delete(pairKey);
+    return null;
+  }
+  return session;
+}
+
+export function clearActiveDmRadio(userA: string, userB: string): boolean {
+  return activeDmRadios.delete(dmRadioPairKey(userA, userB));
+}
+
+export function listActiveDmRadiosForUser(userId: string): Array<{ peerId: string; session: DmRadioSession }> {
+  const now = Date.now();
+  const results: Array<{ peerId: string; session: DmRadioSession }> = [];
+  for (const [pairKey, session] of activeDmRadios.entries()) {
+    if (now - session.updatedAt > DM_RADIO_TTL_MS) {
+      activeDmRadios.delete(pairKey);
+      continue;
+    }
+    if (session.userIds[0] === userId) {
+      results.push({ peerId: session.userIds[1], session });
+    } else if (session.userIds[1] === userId) {
+      results.push({ peerId: session.userIds[0], session });
+    }
+  }
+  return results;
+}
 
 export function recordLiveGameState(
   roomId: string,

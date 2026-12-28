@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Volume2, VolumeX, X } from 'lucide-react';
 import type { RadioTrack } from '@/lib/radioPlaylist';
 import { getSyncNow } from '@/lib/syncClock';
 
@@ -37,6 +37,7 @@ interface ChatRadioBarProps {
   subtitle?: string;
   headless?: boolean;
   merged?: boolean;
+  showSpeaker?: boolean;
   onEnded: () => void;
   onClose: () => void;
 }
@@ -70,9 +71,11 @@ export default function ChatRadioBar({
   state,
   headless = false,
   merged = false,
+  showSpeaker = false,
   onEnded,
   onClose,
 }: ChatRadioBarProps) {
+  const [listening, setListening] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
@@ -99,7 +102,7 @@ export default function ChatRadioBar({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!currentTrack || !streamUrl) {
+    if (!currentTrack || !streamUrl || !listening) {
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
@@ -146,10 +149,17 @@ export default function ChatRadioBar({
       audio.removeEventListener('playing', handleCanPlay);
       audio.removeEventListener('error', handleError);
     };
-  }, [currentTrack, state.playing, streamUrl]);
+  }, [currentTrack, listening, state.playing, streamUrl]);
 
   // YouTube IFrame Audio Engine (in-viewport 1x1 so browser never throttles audio)
   useEffect(() => {
+    if (!listening) {
+      playerRef.current?.destroy?.();
+      playerRef.current = null;
+      lastKeyRef.current = '';
+      if (containerRef.current) containerRef.current.innerHTML = '';
+      return;
+    }
     if (!currentTrack || streamUrl || !containerRef.current) return;
     let cancelled = false;
     let blockCheckTimer: number | null = null;
@@ -271,10 +281,10 @@ export default function ChatRadioBar({
                   if (!st.playing || st.playlistId || !playerRef.current) return;
                   const expectedSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
                   const actualSec = ev.target.getCurrentTime?.();
-                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.75) {
-                    ev.target.seekTo?.(expectedSec + 0.15, true);
+                  if (typeof actualSec === 'number' && Math.abs(actualSec - expectedSec) > 0.55) {
+                    ev.target.seekTo?.(expectedSec + 0.12, true);
                   }
-                }, 300);
+                }, 260);
               }
             },
             onError: () => {
@@ -312,7 +322,7 @@ export default function ChatRadioBar({
       cancelled = true;
       if (blockCheckTimer) window.clearTimeout(blockCheckTimer);
     };
-  }, [currentTrack, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl]);
+  }, [currentTrack, listening, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -349,7 +359,7 @@ export default function ChatRadioBar({
 
     // Re-sync & resume playback immediately when returning from another tab or phone homescreen
     const resyncOnReturn = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden' || !listening) return;
       const st = stateRef.current;
       const track = st.queue[st.index % Math.max(1, st.queue.length)];
       if (!track) return;
@@ -369,8 +379,8 @@ export default function ChatRadioBar({
       if (playerRef.current) {
         if (!st.playlistId) {
           const actual = playerRef.current.getCurrentTime?.();
-          if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 1.2) {
-            playerRef.current.seekTo?.(liveSec, true);
+          if (typeof actual !== 'number' || Math.abs(actual - liveSec) > 0.9) {
+            playerRef.current.seekTo?.(liveSec + 0.12, true);
           }
         }
         if (playerRef.current.getPlayerState?.() !== 1) {
@@ -379,26 +389,26 @@ export default function ChatRadioBar({
       }
     };
 
-    // Only correct genuine drift (> 1.8s) every 8s so normal playback never stutters or cuts
+    // Only correct genuine drift (> 1.2s) every 6s so normal playback never stutters or cuts
     const driftTimer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden' || !listening) return;
       const st = stateRef.current;
       if (!st.playing || st.playlistId || !playerRef.current) return;
       const pState = playerRef.current.getPlayerState?.();
       if (pState !== 1) return;
       const liveSec = Math.max(0, (getSyncNow() - st.startedAt) / 1000);
       const actual = playerRef.current.getCurrentTime?.();
-      if (typeof actual === 'number' && Math.abs(actual - liveSec) > 1.8) {
-        playerRef.current.seekTo?.(liveSec + 0.15, true);
+      if (typeof actual === 'number' && Math.abs(actual - liveSec) > 1.2) {
+        playerRef.current.seekTo?.(liveSec + 0.12, true);
       }
-    }, 8000);
+    }, 6000);
 
     document.addEventListener('visibilitychange', resyncOnReturn);
     window.addEventListener('pageshow', resyncOnReturn);
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
-        navigator.mediaSession.playbackState = state.playing ? 'playing' : 'paused';
+        navigator.mediaSession.playbackState = state.playing && listening ? 'playing' : 'paused';
         navigator.mediaSession.metadata = new MediaMetadata({
           title: displayTitle,
           artist: displayArtist,
@@ -429,10 +439,11 @@ export default function ChatRadioBar({
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
     };
-  }, [currentTrack, displayArtist, displayTitle, displayVideoId, state.pausedAtSec, state.playing, state.startedAt]);
+  }, [currentTrack, displayArtist, displayTitle, displayVideoId, listening, state.pausedAtSec, state.playing, state.startedAt]);
 
   if (!currentTrack) return null;
 
+  const isAnimating = state.playing && listening;
   const displayElapsed = `${Math.floor(elapsedSec / 60)}:${String(Math.floor(elapsedSec % 60)).padStart(2, '0')}`;
 
   return (
@@ -466,12 +477,12 @@ export default function ChatRadioBar({
           >
             <div
               className={`radio-fluid-sweep absolute inset-y-0 -left-1/2 w-[200%] ${
-                state.playing ? '' : 'radio-fluid-paused'
+                isAnimating ? '' : 'radio-fluid-paused'
               }`}
             />
             <div
               className={`radio-top-glow absolute inset-x-0 top-0 h-[1.5px] ${
-                state.playing ? '' : 'radio-fluid-paused'
+                isAnimating ? '' : 'radio-fluid-paused'
               }`}
             />
           </div>
@@ -479,16 +490,20 @@ export default function ChatRadioBar({
           <div className="relative z-10 flex items-center gap-2">
             <div
               aria-hidden="true"
-              className="h-7 w-7 shrink-0 overflow-hidden rounded-full"
+              className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/radio.gif"
-                alt=""
-                loading="eager"
-                decoding="async"
-                className="radio-gif-thumb h-full w-full object-cover"
-              />
+              {listening ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src="/radio.gif"
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  className="radio-gif-thumb h-full w-full object-cover"
+                />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              )}
             </div>
 
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -503,18 +518,18 @@ export default function ChatRadioBar({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              <div aria-hidden="true" className="flex h-3 items-end gap-[2px] px-0.5">
-                {[0, 180, 320, 110].map((delay, idx) => (
-                  <span
-                    key={idx}
-                    style={{ animationDelay: `${delay}ms` }}
-                    className={`radio-eq-bar h-full w-[2px] rounded-full bg-[var(--accent)] ${
-                      state.playing ? '' : 'radio-fluid-paused'
-                    }`}
-                  />
-                ))}
-              </div>
-              {autoplayBlocked && (
+              {isAnimating && (
+                <div aria-hidden="true" className="flex h-3 items-end gap-[2px] px-0.5">
+                  {[0, 180, 320, 110].map((delay, idx) => (
+                    <span
+                      key={idx}
+                      style={{ animationDelay: `${delay}ms` }}
+                      className="radio-eq-bar h-full w-[2px] rounded-full bg-[var(--accent)]"
+                    />
+                  ))}
+                </div>
+              )}
+              {listening && autoplayBlocked && (
                 <button
                   type="button"
                   onClick={() => {
@@ -530,6 +545,30 @@ export default function ChatRadioBar({
                   className="rounded-lg bg-[var(--cta-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cta-text)] shadow-sm transition-opacity hover:opacity-90"
                 >
                   Tap Audio
+                </button>
+              )}
+              {showSpeaker && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListening(prev => {
+                      const next = !prev;
+                      if (next) {
+                        needsInitialSyncRef.current = true;
+                        setAutoplayBlocked(false);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-label={listening ? 'Mute and pause local playback' : 'Listen and sync playback'}
+                  title={listening ? 'Skip listening' : 'Listen in sync'}
+                  className={`grid h-5 w-5 place-items-center rounded-lg transition-colors ${
+                    listening
+                      ? 'text-[var(--accent-text)] hover:bg-[var(--accent-soft)]'
+                      : 'bg-[var(--surface-secondary)] text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]'
+                  }`}
+                >
+                  {listening ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 </button>
               )}
               <button

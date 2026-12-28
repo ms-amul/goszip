@@ -580,6 +580,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           delete next[contextKey];
           return next;
         });
+        if (contextKey.startsWith('dm:')) {
+          const socket = socketRef.current;
+          if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(
+              JSON.stringify({
+                type: 'chat:radio:stop',
+                recipientId: contextKey.slice(3),
+              })
+            );
+          }
+        }
         return;
       }
       if (contextKey.startsWith('dm:')) {
@@ -2072,6 +2083,14 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               if (prev && prev.updatedAt > incoming.updatedAt) return current;
               return { ...current, [key]: incoming };
             });
+          } else if (message.type === 'chat:radio:stop' && typeof message.fromUserId === 'string') {
+            const key = `dm:${message.fromUserId}`;
+            setRadioByContext(current => {
+              if (!(key in current)) return current;
+              const next = { ...current };
+              delete next[key];
+              return next;
+            });
           } else if (message.type === 'chat:typing' && typeof message.userId === 'string') {
             const key = `dm:${message.userId}`;
             const mode: 'typing' | 'recording' = message.mode === 'recording' ? 'recording' : 'typing';
@@ -3117,6 +3136,14 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     setHistoryLoading(!isCached);
     setContacts(current => current.map(item => (item.id === contact.id ? { ...item, unreadCount: 0 } : item)));
     markConversationRead(contact.id);
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(
+        JSON.stringify({
+          type: 'chat:radio:sync',
+          peerId: contact.id,
+        })
+      );
+    }
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       void navigator.serviceWorker
         .getRegistration('/sw.js')
@@ -4195,6 +4222,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         activeDraftKey && radioByContext[activeDraftKey] ? (
           <ChatRadioBar
             merged
+            showSpeaker={activeDraftKey.startsWith('dm:')}
             state={radioByContext[activeDraftKey]}
             subtitle={selectedContact ? `With ${selectedContact.username}` : selectedRoom?.name || 'Room'}
             onEnded={() => nextRadioTrack(activeDraftKey)}

@@ -32,7 +32,10 @@ import {
 } from '@/lib/presenceCache';
 import {
   acceptLiveGameAction,
+  clearActiveDmRadio,
+  getActiveDmRadio,
   getLiveGameState,
+  listActiveDmRadiosForUser,
   liveRooms,
   localPeers,
   recordLiveGameState,
@@ -40,6 +43,7 @@ import {
   removePeerFromAllLiveRooms,
   removePeerFromLiveRoom,
   sendSocketEvent as send,
+  setActiveDmRadio,
   type RealtimeSocket as HubRealtimeSocket,
 } from '@/lib/realtimeHub';
 import { ensurePresenceCleanupScheduler, presenceRegistry } from '@/lib/presenceRegistry';
@@ -225,6 +229,15 @@ export async function GET(request: NextRequest) {
           send(socket, { type: 'auth:ok', user });
           send(socket, { type: 'presence:list', userIds: initialPresence.userIds, roomOnlineCounts: initialRoomCounts });
           send(socket, { type: 'users:sync', users: initialRoster.users });
+          const authServerNow = Date.now();
+          for (const { peerId, session } of listActiveDmRadiosForUser(user.id)) {
+            send(socket, {
+              type: 'chat:radio',
+              fromUserId: peerId,
+              serverNow: authServerNow,
+              state: session.state,
+            });
+          }
           if (becameOnline) {
             broadcastLocalPresence(socketId, user.id, true);
           }
@@ -767,7 +780,8 @@ export async function GET(request: NextRequest) {
         typeof message.state === 'object'
       ) {
         const serverNow = Date.now();
-        for (const peer of localPeers.values()) {
+        setActiveDmRadio(user.id, message.recipientId, user.id, message.state as Record<string, unknown>);
+        for (const [peerSocketId, peer] of localPeers.entries()) {
           if (peer.userId === message.recipientId) {
             send(peer.socket, {
               type: 'chat:radio',
@@ -775,7 +789,63 @@ export async function GET(request: NextRequest) {
               serverNow,
               state: message.state,
             });
+          } else if (peer.userId === user.id && peerSocketId !== socketId) {
+            send(peer.socket, {
+              type: 'chat:radio',
+              fromUserId: message.recipientId,
+              serverNow,
+              state: message.state,
+            });
           }
+        }
+        return;
+      }
+
+      if (
+        message.type === 'chat:radio:stop' &&
+        typeof message.recipientId === 'string' &&
+        mongoose.isValidObjectId(message.recipientId)
+      ) {
+        const serverNow = Date.now();
+        clearActiveDmRadio(user.id, message.recipientId);
+        for (const [peerSocketId, peer] of localPeers.entries()) {
+          if (peer.userId === message.recipientId) {
+            send(peer.socket, {
+              type: 'chat:radio:stop',
+              fromUserId: user.id,
+              serverNow,
+            });
+          } else if (peer.userId === user.id && peerSocketId !== socketId) {
+            send(peer.socket, {
+              type: 'chat:radio:stop',
+              fromUserId: message.recipientId,
+              serverNow,
+            });
+          }
+        }
+        return;
+      }
+
+      if (
+        message.type === 'chat:radio:sync' &&
+        typeof message.peerId === 'string' &&
+        mongoose.isValidObjectId(message.peerId)
+      ) {
+        const serverNow = Date.now();
+        const session = getActiveDmRadio(user.id, message.peerId);
+        if (session) {
+          send(socket, {
+            type: 'chat:radio',
+            fromUserId: message.peerId,
+            serverNow,
+            state: session.state,
+          });
+        } else {
+          send(socket, {
+            type: 'chat:radio:stop',
+            fromUserId: message.peerId,
+            serverNow,
+          });
         }
         return;
       }
