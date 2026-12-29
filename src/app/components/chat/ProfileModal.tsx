@@ -204,41 +204,48 @@ export default function ProfileModal({
             <div className="profile-modal-ambient-fade" />
           </div>
         )}
-        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-1.5 px-3.5 py-3 sm:px-5">
-          {!isOwn && profileDetails && onToggleMute && (
+        <header className="profile-modal-header absolute inset-x-0 top-0 z-10 flex items-center justify-end px-3.5 py-3 sm:px-5">
+          <div className="inline-flex items-center overflow-hidden rounded-full border border-white/25 bg-black/45 text-white shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md">
+            {!isOwn && profileDetails && onToggleMute && (
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  aria-label={isMuted ? 'Unmute notifications from this user' : 'Mute notifications from this user'}
+                  title={isMuted ? 'Muted (tap to allow)' : 'Allowed (tap to mute)'}
+                  className={`inline-flex h-7 items-center gap-1.5 pl-3 pr-2.5 text-[10.5px] font-semibold transition-colors active:opacity-80 ${
+                    isMuted
+                      ? 'bg-amber-500/25 text-amber-100 hover:bg-amber-500/35'
+                      : 'text-white hover:bg-white/10'
+                  }`}
+                >
+                  {isMuted ? (
+                    <>
+                      <BellOff className="h-3 w-3 shrink-0 text-amber-200" />
+                      <span>Muted</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="h-3 w-3 shrink-0 text-emerald-300" />
+                      <span>Allowed</span>
+                    </>
+                  )}
+                </button>
+                <span aria-hidden="true" className="h-3.5 w-px bg-white/20" />
+              </>
+            )}
             <button
               type="button"
-              onClick={onToggleMute}
-              aria-label={isMuted ? 'Unmute notifications from this user' : 'Mute notifications from this user'}
-              title={isMuted ? 'Muted (tap to allow)' : 'Allowed (tap to mute)'}
-              className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[10px] font-semibold backdrop-blur-md transition-all active:scale-95 ${
-                isMuted
-                  ? 'border-amber-300/45 bg-amber-500/25 text-amber-100 hover:bg-amber-500/35'
-                  : 'border-emerald-300/40 bg-black/35 text-white hover:bg-black/50'
+              onClick={onClose}
+              disabled={profileSaving}
+              className={`grid h-7 place-items-center text-white transition-colors hover:bg-white/15 disabled:opacity-40 ${
+                !isOwn && profileDetails && onToggleMute ? 'w-8 pr-0.5' : 'w-7'
               }`}
+              aria-label="Close profile"
             >
-              {isMuted ? (
-                <>
-                  <BellOff className="h-3 w-3 shrink-0 text-amber-200" />
-                  <span>Muted</span>
-                </>
-              ) : (
-                <>
-                  <Bell className="h-3 w-3 shrink-0 text-emerald-300" />
-                  <span>Allowed</span>
-                </>
-              )}
+              <X className="h-3.5 w-3.5" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={profileSaving}
-            className="grid h-7 w-7 place-items-center rounded-full border border-white/25 bg-black/30 text-white backdrop-blur-md transition-colors hover:bg-black/50 disabled:opacity-40"
-            aria-label="Close profile"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          </div>
         </header>
 
         <div className="relative z-[1] min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
@@ -372,65 +379,18 @@ export default function ProfileModal({
 
                 {isOwn ? (
                   <form onSubmit={onSaveProfile} className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
-                    {/* Section 1: Identity & Presence */}
-                    <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 sm:row-span-2">
+                    {/* Section 1: Username, Gender, Presence, Bio & DOB in a single compact card */}
+                    <section className="space-y-2.5 profile-detail-card rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 sm:col-span-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[var(--accent-text)]">
-                          Identity &amp; Presence
+                        <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                          Profile &amp; Presence
                         </p>
-                        <span className="text-[9px] text-[var(--text-muted)]">Visible to members</span>
+                        <span className="text-[9.5px] text-[var(--text-muted)]">Visible to members</span>
                       </div>
 
-                      <div>
-                        <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-secondary)]">Availability status</span>
-                        <div className="profile-status-track relative grid grid-cols-3 rounded-md border border-[var(--glass-border-strong)] p-1">
-                          {(() => {
-                            const activeIndex = Math.max(
-                              0,
-                              STATUS_OPTIONS.findIndex(opt => opt.value === statusDraft)
-                            );
-                            const activeOption = STATUS_OPTIONS[activeIndex] || STATUS_OPTIONS[0];
-                            return (
-                              <span
-                                aria-hidden="true"
-                                data-status={activeOption.value}
-                                style={{ transform: `translateX(${activeIndex * 100}%)` }}
-                                className={`profile-status-bubble pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-md border transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${activeOption.bubbleClass}`}
-                              />
-                            );
-                          })()}
-                          {STATUS_OPTIONS.map(option => {
-                            const selected = statusDraft === option.value;
-                            return (
-                              <button
-                                key={option.value}
-                                type="button"
-                                aria-pressed={selected}
-                                data-selected={selected}
-                                data-status={option.value}
-                                onClick={() => onStatusDraftChange(option.value)}
-                                className={`profile-status-btn relative z-[1] flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors ${
-                                  selected ? option.activeTextClass : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${option.dotClass}`} />
-                                <span>{option.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="mt-1.5 text-[10px] leading-4 text-[var(--text-muted)]">
-                          {statusDraft === 'dnd'
-                            ? 'DND blocks new DM requests until you initiate first.'
-                            : statusDraft === 'offline'
-                              ? 'Appear offline to other members in the sidebar.'
-                              : 'Visible as online and open to direct messages.'}
-                        </p>
-                      </div>
-
-                      <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="grid gap-2 sm:grid-cols-2">
                         <label className="block">
-                          <span className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">Username</span>
+                          <span className="mb-1 block text-[10.5px] font-medium text-[var(--text-secondary)]">Username</span>
                           <input
                             required
                             minLength={3}
@@ -438,11 +398,11 @@ export default function ProfileModal({
                             pattern="[A-Za-z0-9_]+"
                             value={usernameDraft}
                             onChange={event => onUsernameDraftChange(event.target.value)}
-                            className="gz-accent-ring h-9 w-full rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 text-base text-[var(--text-primary)] outline-none sm:text-xs"
+                            className="gz-accent-ring h-8 w-full rounded-lg border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-2.5 text-base text-[var(--text-primary)] outline-none sm:text-xs"
                           />
                         </label>
                         <div>
-                          <span className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">Gender ring</span>
+                          <span className="mb-1 block text-[10.5px] font-medium text-[var(--text-secondary)]">Gender</span>
                           <div className="grid grid-cols-3 gap-1">
                             {GENDER_OPTIONS.map(([value, label]) => {
                               const selected = genderDraft === value || (value === 'trans' && genderDraft === 'other');
@@ -460,7 +420,7 @@ export default function ProfileModal({
                                   data-selected={selected}
                                   data-gender={value}
                                   onClick={() => onGenderDraftChange(current => (current === value ? '' : value))}
-                                  className="profile-gender-btn inline-flex h-9 items-center justify-center gap-1 rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[11px] font-semibold text-[var(--text-secondary)] transition-colors"
+                                  className="profile-gender-btn inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[11px] font-semibold text-[var(--text-secondary)] transition-colors"
                                 >
                                   <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
                                   <span>{label}</span>
@@ -471,73 +431,114 @@ export default function ProfileModal({
                         </div>
                       </div>
 
-                      {!profileDetails.isGuest && (
+                      <div>
+                        <span className="mb-1 block text-[10.5px] font-medium text-[var(--text-secondary)]">Presence</span>
+                        <div className="profile-status-track relative grid grid-cols-3 rounded-lg border border-[var(--glass-border-strong)] p-0.5">
+                          {(() => {
+                            const activeIndex = Math.max(
+                              0,
+                              STATUS_OPTIONS.findIndex(opt => opt.value === statusDraft)
+                            );
+                            const activeOption = STATUS_OPTIONS[activeIndex] || STATUS_OPTIONS[0];
+                            return (
+                              <span
+                                aria-hidden="true"
+                                data-status={activeOption.value}
+                                style={{ transform: `translateX(${activeIndex * 100}%)` }}
+                                className={`profile-status-bubble pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/3)] rounded-md border transition-transform duration-200 ease-out ${activeOption.bubbleClass}`}
+                              />
+                            );
+                          })()}
+                          {STATUS_OPTIONS.map(option => {
+                            const selected = statusDraft === option.value;
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                aria-pressed={selected}
+                                data-selected={selected}
+                                data-status={option.value}
+                                onClick={() => onStatusDraftChange(option.value)}
+                                className={`profile-status-btn relative z-[1] flex h-7 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                                  selected ? option.activeTextClass : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${option.dotClass}`} />
+                                <span>{option.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className={`grid gap-2 ${!profileDetails.isGuest ? 'sm:grid-cols-2' : ''}`}>
+                        <label className="block">
+                          <span className="mb-1 flex items-center justify-between text-[10.5px] font-medium text-[var(--text-secondary)]">
+                            <span>Bio</span>
+                            <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
+                          </span>
+                          <textarea
+                            rows={2}
+                            maxLength={140}
+                            value={bioDraft}
+                            onChange={event => onBioDraftChange(event.target.value)}
+                            placeholder="A short line about yourself…"
+                            className="gz-accent-ring w-full resize-none rounded-lg border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-2.5 py-1.5 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                          />
+                        </label>
+
+                        {!profileDetails.isGuest && (
+                          <div>
+                            <div className="mb-1 flex items-center gap-1.5">
+                              <Cake className="h-3 w-3 text-[var(--accent-text)]" />
+                              <span className="text-[10.5px] font-medium text-[var(--text-secondary)]">Date of birth</span>
+                            </div>
+                            <input
+                              type="date"
+                              value={birthDateDraft}
+                              onChange={event => onBirthDateDraftChange(event.target.value)}
+                              max={new Date().toISOString().slice(0, 10)}
+                              className="gz-accent-ring h-8 w-full rounded-lg border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-2.5 text-base text-[var(--text-primary)] outline-none sm:text-xs"
+                            />
+                            <span className="mt-1 block text-[9.5px] leading-3.5 text-[var(--text-muted)]">
+                              Birth year stays private; only day &amp; month show.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </section>
+
+                    {/* Section 2: Avatar Picker (Full Width, Hidden for Guests) */}
+                    {!profileDetails.isGuest && (
+                      <section className="profile-detail-card rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 sm:col-span-2">
                         <ProfileImagePicker
                           username={usernameDraft || profileDetails.username}
                           value={profileImageDraft}
                           onChange={onProfileImageDraftChange}
                           showPreview={false}
                         />
-                      )}
-                      <label className="block">
-                        <span className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
-                          <span>Bio</span>
-                          <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{bioDraft.length}/140</span>
-                        </span>
-                        <textarea
-                          rows={2}
-                          maxLength={140}
-                          value={bioDraft}
-                          onChange={event => onBioDraftChange(event.target.value)}
-                          placeholder="A short line about yourself…"
-                          className="gz-accent-ring w-full resize-none rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 py-2 text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
-                        />
-                      </label>
-                    </section>
-
-                    {/* Section 2: Birthday & Lounge Wall (Hidden for Guests) */}
-                    {!profileDetails.isGuest && (
-                    <section className="profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
-                      <div className="mb-2 flex items-center gap-1.5">
-                        <Cake className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
-                          Birthday &amp; Privacy
-                        </p>
-                      </div>
-                      <label className="block">
-                        <input
-                          type="date"
-                          value={birthDateDraft}
-                          onChange={event => onBirthDateDraftChange(event.target.value)}
-                          max={new Date().toISOString().slice(0, 10)}
-                          className="gz-accent-ring h-9 w-full rounded-md border border-[var(--glass-border-strong)] bg-[var(--surface-primary)] px-3 text-base text-[var(--text-primary)] outline-none sm:text-xs"
-                        />
-                        <span className="mt-1.5 block text-[10px] leading-4 text-[var(--text-muted)]">
-                          Only month and day show on the Lounge birthday wall. Your birth year stays private.
-                        </span>
-                      </label>
-                    </section>
+                      </section>
                     )}
 
                     {/* Section 3: Push & Sound Alerts */}
-                    <section className="space-y-2.5 profile-detail-card rounded-md border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3.5">
+                    <section className="space-y-2 profile-detail-card rounded-xl border border-[var(--glass-border)] bg-[var(--surface-secondary)] p-3 sm:col-span-2">
                       <div className="flex items-center justify-between">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--accent-text)]">
+                        <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-text)]">
                           Notifications &amp; Sounds
                         </p>
-                        <span className="text-[10px] text-[var(--text-muted)]">Per category</span>
+                        <span className="text-[9.5px] text-[var(--text-muted)]">Per category</span>
                       </div>
 
                       <button
                         type="button"
                         onClick={onPushNotificationsClick}
-                        className={`flex h-9 w-full items-center justify-between gap-2 rounded-md border px-3 text-xs font-medium transition-colors ${
+                        className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
                           notifPermission === 'granted'
                             ? 'push-notif-allowed'
                             : 'push-notif-default border-[var(--glass-border)] bg-[var(--surface-primary)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]'
                         }`}
                       >
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-1.5">
                           {notifPermission === 'granted' ? (
                             <Check className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />
                           ) : (
@@ -547,7 +548,7 @@ export default function ProfileModal({
                             {notifPermission === 'granted'
                               ? 'Device push · Allowed'
                               : notifPermission === 'denied'
-                                ? 'Device push · Blocked (tap to retry)'
+                                ? 'Device push · Blocked (retry)'
                                 : 'Enable device push alerts'}
                           </span>
                         </span>
@@ -561,12 +562,12 @@ export default function ProfileModal({
                       </button>
 
                       {notifPromptNote && (
-                        <p role="status" className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-[10px] leading-4 text-[var(--text-secondary)]">
+                        <p role="status" className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[10px] leading-4 text-[var(--text-secondary)]">
                           {notifPromptNote}
                         </p>
                       )}
 
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         {([
                           { key: 'dm', label: 'Direct messages' },
                           { key: 'rooms', label: 'Room chats' },
@@ -576,9 +577,9 @@ export default function ProfileModal({
                           return (
                             <div
                               key={item.key}
-                              className="notif-prefs-row flex min-w-0 flex-wrap items-center justify-between gap-1.5 profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-1.5"
+                              className="notif-prefs-row flex min-w-0 flex-wrap items-center justify-between gap-1.5 profile-detail-tile rounded-lg border border-[var(--glass-border)] bg-[var(--surface-primary)] px-2.5 py-1"
                             >
-                              <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">{item.label}</span>
+                              <span className="min-w-0 truncate text-[11px] font-medium text-[var(--text-primary)]">{item.label}</span>
                               <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
                                 <button
                                   type="button"
@@ -587,7 +588,7 @@ export default function ProfileModal({
                                   disabled={!pref.enabled}
                                   onClick={() => onUpdateNotifPref(item.key, 'sound', !pref.sound)}
                                   title={pref.sound ? `Mute ${item.label} sound` : `Unmute ${item.label} sound`}
-                                  className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                                     pref.enabled && pref.sound
                                       ? 'border-[var(--accent-border)] bg-[var(--accent-soft-2)] text-[var(--accent-text)]'
                                       : 'border-[var(--glass-border)] bg-[var(--surface-secondary)] text-[var(--text-muted)]'
@@ -602,7 +603,7 @@ export default function ProfileModal({
                                   aria-checked={pref.enabled}
                                   onClick={() => onUpdateNotifPref(item.key, 'enabled', !pref.enabled)}
                                   title={pref.enabled ? `Disable all ${item.label} notifications` : `Enable ${item.label} notifications`}
-                                  className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors ${
+                                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors ${
                                     pref.enabled
                                       ? 'border-[var(--success)]/40 bg-[var(--success)]/12 text-[var(--success)]'
                                       : 'border-[var(--danger)]/35 bg-[var(--danger)]/10 text-[var(--danger)]'

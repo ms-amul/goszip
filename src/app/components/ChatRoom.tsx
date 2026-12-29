@@ -597,6 +597,24 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         return;
       }
       const now = getSyncNow();
+      if (activeAudioContextKey && activeAudioContextKey !== contextKey && activeAudioContextKey.startsWith('dm:')) {
+        const prevDmKey = activeAudioContextKey;
+        setRadioByContext(current => {
+          if (!(prevDmKey in current)) return current;
+          const next = { ...current };
+          delete next[prevDmKey];
+          return next;
+        });
+        const socket = socketRef.current;
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: 'chat:radio:stop',
+              recipientId: prevDmKey.slice(3),
+            })
+          );
+        }
+      }
       const hindiFmStations = LIVE_AUDIO_STATIONS.filter(s => s.language === 'hindi');
       const hindiRoomPlaylists = buildShuffledPlaylistQueue('room', 'all', 'hindi');
       emitRadioState(contextKey, {
@@ -609,7 +627,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         updatedAt: now,
       });
     },
-    [emitRadioState, radioByContext, user]
+    [activeAudioContextKey, emitRadioState, radioByContext, user]
   );
 
   const nextRadioTrack = useCallback(

@@ -250,14 +250,13 @@ export default function ChatRadioBar({
   // YouTube IFrame Audio Engine (in-viewport 1x1 so browser never throttles audio)
   useEffect(() => {
     if (uiOnly) return;
-    if (!listening) {
+    if (!listening || !currentTrack || streamUrl || !containerRef.current) {
       playerRef.current?.destroy?.();
       playerRef.current = null;
       lastKeyRef.current = '';
       if (containerRef.current) containerRef.current.innerHTML = '';
       return;
     }
-    if (!currentTrack || streamUrl || !containerRef.current) return;
     let cancelled = false;
     let blockCheckTimer: number | null = null;
 
