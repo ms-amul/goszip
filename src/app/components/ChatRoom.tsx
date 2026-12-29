@@ -53,6 +53,7 @@ import {
   getTracksForPlaylistId,
   type RadioLanguage,
   type RadioMood,
+  type RadioTrack,
 } from '@/lib/radioPlaylist';
 import type { ChatRadioState } from './chat/ChatRadioBar';
 import type { VoiceRecordingState } from './chat/ChatComposer';
@@ -62,6 +63,7 @@ import { ChatShellSkeleton } from './chat/ChatSkeletons';
 const ChatComposer = dynamic(() => import('./chat/ChatComposer'), { loading: () => null });
 const ChatRadioBar = dynamic(() => import('./chat/ChatRadioBar'), { loading: () => null });
 const RadioPickerModal = dynamic(() => import('./chat/RadioPickerModal'), { loading: () => null });
+const RoomRadioPickerModal = dynamic(() => import('./chat/RoomRadioPickerModal'), { loading: () => null });
 const ChatSidebar = dynamic(() => import('./chat/ChatSidebar'), { loading: () => null });
 const NotificationBell = dynamic(() => import('./chat/NotificationBell'), { loading: () => null });
 const RoomWorkspace = dynamic(() => import('./chat/RoomWorkspace'), { loading: () => null });
@@ -290,7 +292,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [activeAudioContextKey, setActiveAudioContextKey] = useState<string | null>(null);
   const [radioListening, setRadioListening] = useState(true);
   const [radioLiveTitle, setRadioLiveTitle] = useState('');
+  const [radioAutoplayBlocked, setRadioAutoplayBlocked] = useState(false);
+  const [radioTapSeq, setRadioTapSeq] = useState(0);
   const [radioPickerOpen, setRadioPickerOpen] = useState(false);
+  const [roomRadioPickerOpen, setRoomRadioPickerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('connecting');
   const [socketIssue, setSocketIssue] = useState('');
@@ -562,6 +567,45 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     [emitRadioState, user]
   );
 
+  const startRoomFmStation = useCallback(
+    (contextKey: string, station: RadioTrack) => {
+      if (!contextKey || !user) return;
+      const now = getSyncNow();
+      if (activeAudioContextKey && activeAudioContextKey !== contextKey && activeAudioContextKey.startsWith('dm:')) {
+        const prevDmKey = activeAudioContextKey;
+        setRadioByContext(current => {
+          if (!(prevDmKey in current)) return current;
+          const next = { ...current };
+          delete next[prevDmKey];
+          return next;
+        });
+        const socket = socketRef.current;
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: 'chat:radio:stop',
+              recipientId: prevDmKey.slice(3),
+            })
+          );
+        }
+      }
+      const fallbackPlaylists = buildShuffledPlaylistQueue('room', 'all', station.language);
+      const otherStations = LIVE_AUDIO_STATIONS.filter(
+        s => s.language === station.language && s.streamUrl !== station.streamUrl
+      );
+      emitRadioState(contextKey, {
+        queue: [station, ...otherStations, ...fallbackPlaylists],
+        index: 0,
+        playing: true,
+        startedAt: now,
+        pausedAtSec: 0,
+        hostUsername: user.username,
+        updatedAt: now,
+      });
+    },
+    [activeAudioContextKey, emitRadioState, user]
+  );
+
   const toggleRadioForContext = useCallback(
     (contextKey: string) => {
       if (!contextKey || !user) return;
@@ -596,38 +640,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         setRadioPickerOpen(true);
         return;
       }
-      const now = getSyncNow();
-      if (activeAudioContextKey && activeAudioContextKey !== contextKey && activeAudioContextKey.startsWith('dm:')) {
-        const prevDmKey = activeAudioContextKey;
-        setRadioByContext(current => {
-          if (!(prevDmKey in current)) return current;
-          const next = { ...current };
-          delete next[prevDmKey];
-          return next;
-        });
-        const socket = socketRef.current;
-        if (socket && socket.readyState === WebSocket.OPEN) {
-          socket.send(
-            JSON.stringify({
-              type: 'chat:radio:stop',
-              recipientId: prevDmKey.slice(3),
-            })
-          );
-        }
-      }
-      const hindiFmStations = LIVE_AUDIO_STATIONS.filter(s => s.language === 'hindi');
-      const hindiRoomPlaylists = buildShuffledPlaylistQueue('room', 'all', 'hindi');
-      emitRadioState(contextKey, {
-        queue: [...hindiFmStations, ...hindiRoomPlaylists],
-        index: 0,
-        playing: true,
-        startedAt: now,
-        pausedAtSec: 0,
-        hostUsername: user.username,
-        updatedAt: now,
-      });
+      setRoomRadioPickerOpen(true);
     },
-    [activeAudioContextKey, emitRadioState, radioByContext, user]
+    [radioByContext, user]
   );
 
   const nextRadioTrack = useCallback(
@@ -4268,6 +4283,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             listening={radioListening}
             onToggleListening={() => setRadioListening(prev => !prev)}
             liveTitle={radioLiveTitle}
+            autoplayBlocked={radioAutoplayBlocked}
+            onTapAudio={() => setRadioTapSeq(s => s + 1)}
             state={radioByContext[effectiveRadioKey]}
             onEnded={() => nextRadioTrack(effectiveRadioKey)}
             onClose={() => toggleRadioForContext(effectiveRadioKey)}
@@ -4557,6 +4574,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             headless
             listening={radioListening}
             onLiveTitleChange={setRadioLiveTitle}
+            onAutoplayBlockedChange={setRadioAutoplayBlocked}
+            tapAudioSeq={radioTapSeq}
             state={radioByContext[effectiveRadioKey]}
             onEnded={() => nextRadioTrack(effectiveRadioKey)}
             onClose={() => toggleRadioForContext(effectiveRadioKey)}
@@ -4703,6 +4722,22 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             startCustomRadio(activeDraftKey, videoId, playlistId);
           }}
           onClose={() => setRadioPickerOpen(false)}
+        />
+      )}
+
+      {roomRadioPickerOpen && activeDraftKey && !activeDraftKey.startsWith('dm:') && (
+        <RoomRadioPickerModal
+          roomName={selectedRoom?.name}
+          activeStreamUrl={
+            radioByContext[activeDraftKey]?.queue[
+              radioByContext[activeDraftKey]?.index % Math.max(1, radioByContext[activeDraftKey]?.queue.length || 1)
+            ]?.streamUrl
+          }
+          onSelectStation={station => {
+            setRoomRadioPickerOpen(false);
+            startRoomFmStation(activeDraftKey, station);
+          }}
+          onClose={() => setRoomRadioPickerOpen(false)}
         />
       )}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import type { RadioTrack } from '@/lib/radioPlaylist';
 import { getSyncNow } from '@/lib/syncClock';
@@ -46,6 +46,10 @@ interface ChatRadioBarProps {
   onToggleListening?: () => void;
   liveTitle?: string;
   onLiveTitleChange?: (title: string) => void;
+  autoplayBlocked?: boolean;
+  onAutoplayBlockedChange?: (blocked: boolean) => void;
+  onTapAudio?: () => void;
+  tapAudioSeq?: number;
   onEnded: () => void;
   onClose: () => void;
 }
@@ -85,13 +89,26 @@ export default function ChatRadioBar({
   onToggleListening,
   liveTitle,
   onLiveTitleChange,
+  autoplayBlocked: controlledAutoplayBlocked,
+  onAutoplayBlockedChange,
+  onTapAudio,
+  tapAudioSeq = 0,
   onEnded,
   onClose,
 }: ChatRadioBarProps) {
   const [internalListening, setInternalListening] = useState(true);
   const listening = controlledListening !== undefined ? controlledListening : internalListening;
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [internalAutoplayBlocked, setInternalAutoplayBlocked] = useState(false);
+  const autoplayBlocked = controlledAutoplayBlocked !== undefined ? controlledAutoplayBlocked : internalAutoplayBlocked;
+  const onAutoplayBlockedChangeRef = useRef(onAutoplayBlockedChange);
+  useEffect(() => {
+    onAutoplayBlockedChangeRef.current = onAutoplayBlockedChange;
+  }, [onAutoplayBlockedChange]);
+  const updateAutoplayBlocked = useCallback((blocked: boolean) => {
+    setInternalAutoplayBlocked(blocked);
+    onAutoplayBlockedChangeRef.current?.(blocked);
+  }, []);
   const [liveVideoMeta, setLiveVideoMeta] = useState<{ videoId: string; title: string; author: string } | null>(null);
   const [liveStreamMeta, setLiveStreamMeta] = useState<{ streamUrl: string; title: string; artist: string } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -153,21 +170,29 @@ export default function ChatRadioBar({
     }
   }, [currentTrack?.playlistIndex, listening, uiOnly]);
 
-  // Fetch live Now-Playing song title for AzuraCast / Mixify FM streams
+  // Fetch live Now-Playing song title for AzuraCast FM streams (Mixify & AP9FM)
   useEffect(() => {
     if (uiOnly || !streamUrl || !listening || !state.playing) return;
-    const match = streamUrl.match(/^https:\/\/server\.mixify\.in\/listen\/([^/]+)\//i);
-    if (!match?.[1]) return;
-    const shortcode = match[1];
+    const mixifyMatch = streamUrl.match(/^https:\/\/server\.mixify\.in\/listen\/([^/]+)\//i);
+    const isAp9Fm = /^https:\/\/stream\.ap9fm\.in\//i.test(streamUrl);
+    if (!mixifyMatch?.[1] && !isAp9Fm) return;
+
+    const endpoint = mixifyMatch?.[1]
+      ? `https://server.mixify.in/api/nowplaying/${encodeURIComponent(mixifyMatch[1])}`
+      : 'https://stream.ap9fm.in/api/nowplaying';
+
     let cancelled = false;
     let timer: number | null = null;
 
     const pollNowPlaying = () => {
-      void fetch(`https://server.mixify.in/api/nowplaying/${encodeURIComponent(shortcode)}`)
+      void fetch(endpoint)
         .then(r => (r.ok ? r.json() : null))
-        .then((data: { now_playing?: { remaining?: number; song?: { title?: string; artist?: string } } } | null) => {
-          if (cancelled) return;
-          const song = data?.now_playing?.song;
+        .then((raw: unknown) => {
+          if (cancelled || !raw) return;
+          const entry = (Array.isArray(raw) ? raw[0] : raw) as {
+            now_playing?: { remaining?: number; song?: { title?: string; artist?: string } };
+          } | null;
+          const song = entry?.now_playing?.song;
           if (song?.title) {
             setLiveStreamMeta({
               streamUrl,
@@ -175,7 +200,7 @@ export default function ChatRadioBar({
               artist: song.artist || '',
             });
           }
-          const remainingSec = typeof data?.now_playing?.remaining === 'number' ? data.now_playing.remaining : 20;
+          const remainingSec = typeof entry?.now_playing?.remaining === 'number' ? entry.now_playing.remaining : 20;
           const nextMs = Math.min(Math.max((remainingSec + 2) * 1000, 8000), 30000);
           timer = window.setTimeout(pollNowPlaying, nextMs);
         })
@@ -207,6 +232,7 @@ export default function ChatRadioBar({
 
     if (audio.src !== streamUrl) {
       audio.src = streamUrl;
+      audio.load();
     }
     audio.volume = 0.85;
     audio.muted = false;
@@ -215,7 +241,7 @@ export default function ChatRadioBar({
     let retryTimer: number | null = null;
     const handleCanPlay = () => {
       retried = false;
-      setAutoplayBlocked(false);
+      updateAutoplayBlocked(false);
     };
     const handleError = () => {
       if (!retried && stateRef.current.playing) {
@@ -234,7 +260,7 @@ export default function ChatRadioBar({
 
     if (state.playing) {
       void audio.play().catch(() => {
-        setAutoplayBlocked(true);
+        updateAutoplayBlocked(true);
       });
     } else {
       audio.pause();
@@ -245,7 +271,24 @@ export default function ChatRadioBar({
       audio.removeEventListener('playing', handleCanPlay);
       audio.removeEventListener('error', handleError);
     };
-  }, [currentTrack, listening, state.playing, streamUrl, uiOnly]);
+  }, [currentTrack, listening, state.playing, streamUrl, uiOnly, updateAutoplayBlocked]);
+
+  // Trigger playback when Tap Audio is clicked from a decoupled uiOnly bar
+  useEffect(() => {
+    if (uiOnly || tapAudioSeq <= 0 || !listening) return;
+    if (audioRef.current && streamUrl) {
+      audioRef.current.muted = false;
+      audioRef.current.volume = 0.85;
+      void audioRef.current.play().then(() => updateAutoplayBlocked(false)).catch(() => {});
+    }
+    if (playerRef.current) {
+      playerRef.current.unMute?.();
+      playerRef.current.setVolume?.(85);
+      playerRef.current.playVideo?.();
+      updateAutoplayBlocked(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tapAudioSeq]);
 
   // YouTube IFrame Audio Engine (in-viewport 1x1 so browser never throttles audio)
   useEffect(() => {
@@ -366,7 +409,7 @@ export default function ChatRadioBar({
                 blockCheckTimer = window.setTimeout(() => {
                   const st = ev.target.getPlayerState?.();
                   if (st !== 1 && st !== 3 && stateRef.current.playing) {
-                    setAutoplayBlocked(true);
+                    updateAutoplayBlocked(true);
                   }
                 }, 2600);
               }
@@ -418,7 +461,7 @@ export default function ChatRadioBar({
                 }
               }
               if (ev.data === 1) {
-                setAutoplayBlocked(false);
+                updateAutoplayBlocked(false);
                 if (!needsInitialSyncRef.current) return;
                 needsInitialSyncRef.current = false;
                 // Single startup phase lock after initial buffer (never re-triggers on subsequent PLAYING events)
@@ -475,7 +518,7 @@ export default function ChatRadioBar({
       cancelled = true;
       if (blockCheckTimer) window.clearTimeout(blockCheckTimer);
     };
-  }, [currentTrack, listening, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl, uiOnly]);
+  }, [currentTrack, listening, state.pausedAtSec, state.playing, state.playlistId, state.startedAt, state.updatedAt, streamUrl, uiOnly, updateAutoplayBlocked]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -534,7 +577,7 @@ export default function ChatRadioBar({
         return;
       }
       if (audioRef.current) {
-        void audioRef.current.play().catch(() => setAutoplayBlocked(true));
+        void audioRef.current.play().catch(() => updateAutoplayBlocked(true));
         return;
       }
       if (playerRef.current) {
@@ -601,7 +644,7 @@ export default function ChatRadioBar({
       document.removeEventListener('visibilitychange', resyncOnReturn);
       window.removeEventListener('pageshow', resyncOnReturn);
     };
-  }, [currentTrack, displayArtist, displayTitle, displayVideoId, listening, state.pausedAtSec, state.playing, state.startedAt]);
+  }, [currentTrack, displayArtist, displayTitle, displayVideoId, listening, state.pausedAtSec, state.playing, state.startedAt, updateAutoplayBlocked]);
 
   if (!currentTrack) return null;
 
@@ -697,14 +740,18 @@ export default function ChatRadioBar({
                 <button
                   type="button"
                   onClick={() => {
+                    if (onTapAudio) {
+                      onTapAudio();
+                      return;
+                    }
                     if (audioRef.current) {
                       audioRef.current.muted = false;
-                      void audioRef.current.play().then(() => setAutoplayBlocked(false)).catch(() => {});
+                      void audioRef.current.play().then(() => updateAutoplayBlocked(false)).catch(() => {});
                     }
                     playerRef.current?.unMute?.();
                     playerRef.current?.setVolume?.(85);
                     playerRef.current?.playVideo?.();
-                    setAutoplayBlocked(false);
+                    updateAutoplayBlocked(false);
                   }}
                   className="rounded-lg bg-[var(--cta-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cta-text)] shadow-sm transition-opacity hover:opacity-90"
                 >
@@ -733,7 +780,7 @@ export default function ChatRadioBar({
                       setInternalListening(false);
                     } else {
                       needsInitialSyncRef.current = true;
-                      setAutoplayBlocked(false);
+                      updateAutoplayBlocked(false);
                       setInternalListening(true);
                     }
                   }}

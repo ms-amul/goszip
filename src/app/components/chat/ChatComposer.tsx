@@ -279,7 +279,7 @@ export default function ChatComposer({
                     disabled={disabled}
                     tabIndex={draft.length > 0 && !shareMenuOpen ? -1 : 0}
                     onClick={onToggleShareMenu}
-                    className="composer-menu-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border disabled:cursor-not-allowed disabled:opacity-35"
+                    className="composer-menu-btn grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border disabled:cursor-not-allowed disabled:opacity-35"
                     aria-label="Share image, voice message, or YouTube video"
                     aria-expanded={shareMenuOpen}
                     aria-hidden={draft.length > 0 && !shareMenuOpen}
@@ -529,7 +529,7 @@ export default function ChatComposer({
                     onPointerDown={event => event.preventDefault()}
                     disabled={!canSend}
                     aria-label="Send message"
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 ${
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] transition-all duration-200 active:scale-90 ${
                       canSend
                         ? 'ios-send-btn scale-100 shadow-md hover:brightness-110'
                         : 'cursor-not-allowed bg-[var(--surface-secondary)] text-[var(--text-muted)] opacity-55'
