@@ -339,10 +339,6 @@ html[data-theme="light"] .reply-actions {
   color: var(--accent-text);
 }
 
-.profile-status-track {
-  background: var(--surface-secondary);
-  border-color: var(--glass-border);
-}
 .profile-status-btn { color: var(--text-secondary); }
 .profile-status-btn:hover { color: var(--text-primary); }
 .profile-status-btn[data-status="free"][data-selected="true"] { color: var(--success); }
@@ -359,6 +355,24 @@ html[data-theme="light"] .reply-actions {
 .profile-status-bubble[data-status="dnd"] {
   background: rgba(241, 120, 120, 0.18);
   border-color: rgba(241, 120, 120, 0.55);
+}
+.profile-status-btn[data-gender="male"][data-selected="true"] { color: #7DD3FC; }
+.profile-status-btn[data-gender="female"][data-selected="true"] { color: #F9A8D4; }
+.profile-status-btn[data-gender="trans"][data-selected="true"] { color: #C4B5FD; }
+html[data-theme="light"] .profile-status-btn[data-gender="male"][data-selected="true"] { color: #0369A1; }
+html[data-theme="light"] .profile-status-btn[data-gender="female"][data-selected="true"] { color: #BE185D; }
+html[data-theme="light"] .profile-status-btn[data-gender="trans"][data-selected="true"] { color: #6D28D9; }
+.profile-status-bubble[data-gender="male"] {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+.profile-status-bubble[data-gender="female"] {
+  background: rgba(236, 72, 153, 0.18);
+  border-color: rgba(244, 114, 182, 0.55);
+}
+.profile-status-bubble[data-gender="trans"] {
+  background: rgba(139, 92, 246, 0.18);
+  border-color: rgba(167, 139, 250, 0.55);
 }
 
 /* Badges */

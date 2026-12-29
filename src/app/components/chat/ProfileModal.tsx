@@ -29,21 +29,25 @@ import SmartImage from '@/app/components/SmartImage';
 import { BADGE_LABELS, MEMBER_BADGES, canUseAutoReply, canViewIpInfo, hasAdminAccess, type MemberBadge } from '@/lib/badges';
 import type { NotificationCategory, NotificationPreferences } from '@/lib/notificationPrefs';
 import { formatGenderLabel, type UserGender, type UserStatus } from '@/lib/profile';
-import { GENDER_OPTIONS, type ProfileDetails } from './types';
+import type { ProfileDetails } from './types';
 
-const STATUS_OPTIONS: ReadonlyArray<{
-  value: UserStatus;
+interface SegmentOption {
+  value: string;
   label: string;
   dotClass: string;
   bubbleClass: string;
   activeTextClass: string;
-}> = [
+  dataAttr: 'status' | 'gender';
+}
+
+const STATUS_OPTIONS: ReadonlyArray<SegmentOption & { value: UserStatus }> = [
   {
     value: 'free',
     label: 'Free',
     dotClass: 'bg-[var(--success)]',
     bubbleClass: 'border-[var(--success)]/45 bg-[var(--success)]/16 shadow-[0_0_12px_rgba(35,139,100,0.16)]',
     activeTextClass: 'text-[var(--success)] font-semibold',
+    dataAttr: 'status',
   },
   {
     value: 'offline',
@@ -51,6 +55,7 @@ const STATUS_OPTIONS: ReadonlyArray<{
     dotClass: 'bg-[var(--text-muted)]',
     bubbleClass: 'border-[var(--glass-border-strong)] bg-[var(--surface-primary)] shadow-sm',
     activeTextClass: 'text-[var(--text-primary)] font-semibold',
+    dataAttr: 'status',
   },
   {
     value: 'dnd',
@@ -58,8 +63,80 @@ const STATUS_OPTIONS: ReadonlyArray<{
     dotClass: 'bg-[var(--danger)]',
     bubbleClass: 'border-[var(--danger)]/45 bg-[var(--danger)]/16 shadow-[0_0_12px_rgba(217,83,79,0.18)]',
     activeTextClass: 'text-[var(--danger)] font-semibold',
+    dataAttr: 'status',
   },
 ];
+
+const GENDER_SEGMENT_OPTIONS: ReadonlyArray<SegmentOption & { value: Exclude<UserGender, 'other'> }> = [
+  {
+    value: 'male',
+    label: 'Male',
+    dotClass: 'bg-sky-400',
+    bubbleClass: 'border-sky-400/55 bg-sky-500/18 shadow-[0_0_12px_rgba(56,189,248,0.16)]',
+    activeTextClass: 'text-sky-300 font-semibold',
+    dataAttr: 'gender',
+  },
+  {
+    value: 'female',
+    label: 'Female',
+    dotClass: 'bg-pink-400',
+    bubbleClass: 'border-pink-400/55 bg-pink-500/18 shadow-[0_0_12px_rgba(244,114,182,0.16)]',
+    activeTextClass: 'text-pink-300 font-semibold',
+    dataAttr: 'gender',
+  },
+  {
+    value: 'trans',
+    label: 'Trans',
+    dotClass: 'bg-violet-400',
+    bubbleClass: 'border-violet-400/55 bg-violet-500/18 shadow-[0_0_12px_rgba(167,139,250,0.16)]',
+    activeTextClass: 'text-violet-300 font-semibold',
+    dataAttr: 'gender',
+  },
+];
+
+function ProfileSegmentedTrack({
+  options,
+  selectedValue,
+  onSelect,
+}: {
+  options: ReadonlyArray<SegmentOption>;
+  selectedValue: string;
+  onSelect: (value: string) => void;
+}) {
+  const activeIndex = options.findIndex(opt => opt.value === selectedValue);
+  const activeOption = activeIndex >= 0 ? options[activeIndex] : null;
+  return (
+    <div className="profile-status-track relative grid grid-cols-3 p-0.5">
+      {activeOption && (
+        <span
+          aria-hidden="true"
+          {...{ [`data-${activeOption.dataAttr}`]: activeOption.value }}
+          style={{ transform: `translateX(${activeIndex * 100}%)` }}
+          className={`profile-status-bubble pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/3)] rounded-md border transition-transform duration-200 ease-out ${activeOption.bubbleClass}`}
+        />
+      )}
+      {options.map(option => {
+        const selected = selectedValue === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            data-selected={selected}
+            {...{ [`data-${option.dataAttr}`]: option.value }}
+            onClick={() => onSelect(option.value)}
+            className={`profile-status-btn relative z-[1] flex h-7 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+              selected ? option.activeTextClass : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${option.dotClass}`} />
+            <span>{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const ProfileImagePicker = dynamic(() => import('@/app/components/ProfileImagePicker'), {
   loading: () => <div className="h-20 animate-pulse profile-detail-tile rounded-md border border-[var(--glass-border)] bg-[var(--surface-primary)]" />,
@@ -403,72 +480,21 @@ export default function ProfileModal({
                         </label>
                         <div>
                           <span className="mb-1 block text-[10.5px] font-medium text-[var(--text-secondary)]">Gender</span>
-                          <div className="grid grid-cols-3 gap-1">
-                            {GENDER_OPTIONS.map(([value, label]) => {
-                              const selected = genderDraft === value || (value === 'trans' && genderDraft === 'other');
-                              const dotColor =
-                                value === 'male'
-                                  ? 'bg-sky-400'
-                                  : value === 'female'
-                                    ? 'bg-pink-400'
-                                    : 'bg-violet-400';
-                              return (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  data-selected={selected}
-                                  data-gender={value}
-                                  onClick={() => onGenderDraftChange(current => (current === value ? '' : value))}
-                                  className="profile-gender-btn inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--surface-primary)] text-[11px] font-semibold text-[var(--text-secondary)] transition-colors"
-                                >
-                                  <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-                                  <span>{label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <ProfileSegmentedTrack
+                            options={GENDER_SEGMENT_OPTIONS}
+                            selectedValue={genderDraft === 'other' ? 'trans' : genderDraft}
+                            onSelect={val => onGenderDraftChange(current => (current === val ? '' : (val as UserGender)))}
+                          />
                         </div>
                       </div>
 
                       <div>
                         <span className="mb-1 block text-[10.5px] font-medium text-[var(--text-secondary)]">Presence</span>
-                        <div className="profile-status-track relative grid grid-cols-3 rounded-lg border border-[var(--glass-border-strong)] p-0.5">
-                          {(() => {
-                            const activeIndex = Math.max(
-                              0,
-                              STATUS_OPTIONS.findIndex(opt => opt.value === statusDraft)
-                            );
-                            const activeOption = STATUS_OPTIONS[activeIndex] || STATUS_OPTIONS[0];
-                            return (
-                              <span
-                                aria-hidden="true"
-                                data-status={activeOption.value}
-                                style={{ transform: `translateX(${activeIndex * 100}%)` }}
-                                className={`profile-status-bubble pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/3)] rounded-md border transition-transform duration-200 ease-out ${activeOption.bubbleClass}`}
-                              />
-                            );
-                          })()}
-                          {STATUS_OPTIONS.map(option => {
-                            const selected = statusDraft === option.value;
-                            return (
-                              <button
-                                key={option.value}
-                                type="button"
-                                aria-pressed={selected}
-                                data-selected={selected}
-                                data-status={option.value}
-                                onClick={() => onStatusDraftChange(option.value)}
-                                className={`profile-status-btn relative z-[1] flex h-7 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${
-                                  selected ? option.activeTextClass : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${option.dotClass}`} />
-                                <span>{option.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        <ProfileSegmentedTrack
+                          options={STATUS_OPTIONS}
+                          selectedValue={statusDraft}
+                          onSelect={val => onStatusDraftChange(val as UserStatus)}
+                        />
                       </div>
 
                       <div className={`grid gap-2 ${!profileDetails.isGuest ? 'sm:grid-cols-2' : ''}`}>
