@@ -1,6 +1,6 @@
 import { registerHooks } from 'node:module';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const srcRoot = path.resolve(process.cwd(), 'src');
 
@@ -23,7 +23,7 @@ registerHooks({
       }
     }
     if (specifier.startsWith('.') && !path.extname(specifier) && context.parentURL) {
-      const parentDir = path.dirname(new URL(context.parentURL).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+      const parentDir = path.dirname(fileURLToPath(context.parentURL));
       for (const ext of ['.ts', '.tsx', '.js']) {
         try {
           return nextResolve(pathToFileURL(path.resolve(parentDir, `${specifier}${ext}`)).href, context);

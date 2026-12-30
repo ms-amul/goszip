@@ -54,12 +54,12 @@ async function start() {
     }
 
     if (pathname === '/api/chat/realtime') {
+      socket.on('error', () => {});
       const network = getRequestNetworkInfo({ headers: toFetchHeaders(req.headers) });
       wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
+        ws.on('error', () => {});
         attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
-          // Single-instance Fly.io server shares in-memory localPeers across all users,
-          // so only a low-frequency backup poll is needed for REST-originated updates.
-          pollIntervalMs: 12_000,
+          pollIntervalMs: 2500,
         });
       });
       return;

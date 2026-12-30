@@ -8,6 +8,7 @@ declare module 'ws' {
     close(code?: number, reason?: string): void;
     on(event: 'message', listener: (data: string | Buffer | ArrayBuffer | Buffer[]) => void): this;
     on(event: 'close', listener: () => void): this;
+    on(event: 'error', listener: (err: Error) => void): this;
   }
 
   export class WebSocketServer {
