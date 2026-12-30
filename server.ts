@@ -1,0 +1,92 @@
+import { createServer } from 'node:http';
+import next from 'next';
+import { WebSocketServer, type WebSocket as WsWebSocket } from 'ws';
+import { getRequestNetworkInfo } from '@/lib/networkInfo';
+import {
+  attachRealtimeSocket,
+  REALTIME_MAX_PAYLOAD_BYTES,
+  type RealtimeSocketConnection,
+} from '@/lib/realtimeSocketHandler';
+
+const dev = process.env.NODE_ENV !== 'production';
+const hostname = process.env.HOSTNAME || '0.0.0.0';
+const port = Number(process.env.PORT || 8080);
+
+const app = next({ dev, hostname, port });
+const handle = app.getRequestHandler();
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: REALTIME_MAX_PAYLOAD_BYTES,
+});
+
+function toFetchHeaders(rawHeaders: Record<string, string | string[] | undefined>): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(rawHeaders)) {
+    if (typeof value === 'string') {
+      headers.set(key, value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item);
+    }
+  }
+  return headers;
+}
+
+async function start() {
+  await app.prepare();
+  const upgradeHandler = dev ? app.getUpgradeHandler() : null;
+
+  const server = createServer((req, res) => {
+    if (req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('ok');
+      return;
+    }
+    void handle(req, res);
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    let pathname = '/';
+    try {
+      pathname = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`).pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
+
+    if (pathname === '/api/chat/realtime') {
+      const network = getRequestNetworkInfo({ headers: toFetchHeaders(req.headers) });
+      wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
+        attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
+          // Single-instance Fly.io server shares in-memory localPeers across all users,
+          // so only a low-frequency backup poll is needed for REST-originated updates.
+          pollIntervalMs: 12_000,
+        });
+      });
+      return;
+    }
+
+    if (upgradeHandler) {
+      void upgradeHandler(req, socket, head);
+      return;
+    }
+
+    socket.destroy();
+  });
+
+  const shutdown = () => {
+    wss.close();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  server.listen(port, hostname, () => {
+    console.log(`> GosZip server listening on http://${hostname}:${port} (native WebSocket /api/chat/realtime)`);
+  });
+}
+
+void start().catch((err) => {
+  console.error('Failed to start GosZip server:', err);
+  process.exit(1);
+});

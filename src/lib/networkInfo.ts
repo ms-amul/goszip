@@ -9,9 +9,10 @@ export interface RequestNetworkInfo {
   longitude?: string;
 }
 
-export function getRequestNetworkInfo(request: NextRequest): RequestNetworkInfo {
+export function getRequestNetworkInfo(request: NextRequest | { headers: Headers }): RequestNetworkInfo {
   const headers = request.headers;
   const rawIp = (headers.get('x-vercel-forwarded-for')
+    || headers.get('fly-client-ip')
     || headers.get('cf-connecting-ip')
     || headers.get('x-real-ip')
     || headers.get('x-forwarded-for')?.split(',')[0]?.trim()
