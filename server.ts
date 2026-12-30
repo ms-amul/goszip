@@ -55,6 +55,12 @@ async function start() {
 
     if (pathname === '/api/chat/realtime') {
       (socket as { setTimeout?: (ms: number) => void }).setTimeout?.(0);
+      const rawSocket = socket as unknown as { end: (...args: unknown[]) => unknown };
+      const origEnd = rawSocket.end.bind(socket);
+      rawSocket.end = (...args: unknown[]) => {
+        console.log('[ws] socket.end() stack:', new Error('socket.end').stack?.split('\n').slice(1, 5).join(' | '));
+        return origEnd(...args);
+      };
       socket.on('end', () => {
         console.log('[ws] raw socket FIN/end');
       });
