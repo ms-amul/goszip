@@ -54,6 +54,10 @@ async function start() {
     }
 
     if (pathname === '/api/chat/realtime') {
+      (socket as { setTimeout?: (ms: number) => void }).setTimeout?.(0);
+      socket.on('end', () => {
+        console.log('[ws] raw socket FIN/end');
+      });
       socket.on('error', (err) => {
         console.error('[ws] raw socket error:', err.message);
       });
