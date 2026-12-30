@@ -44,7 +44,41 @@ async function start() {
     void handle(req, res);
   });
 
-  server.on('upgrade', (req, socket, head) => {
+  const isRealtimePath = (url?: string, host?: string) => {
+    try {
+      return new URL(url || '/', `http://${host || 'localhost'}`).pathname === '/api/chat/realtime';
+    } catch {
+      return false;
+    }
+  };
+
+  // Next.js's getRequestHandler() lazily attaches its own 'upgrade' listener
+  // via setupWebSocketHandler() on the first HTTP request, which calls
+  // socket.end() on matched App Router paths like /api/chat/realtime.
+  // Filter out /api/chat/realtime from any third-party/Next 'upgrade' listener.
+  const origOn = server.on.bind(server);
+  const origAddListener = server.addListener.bind(server);
+  const wrapUpgradeRegistration = (
+    register: (event: string | symbol, listener: (...args: unknown[]) => void) => unknown,
+    event: string | symbol,
+    listener: (...args: unknown[]) => void
+  ) => {
+    if (event === 'upgrade') {
+      return register('upgrade', (req, socket, head) => {
+        if (isRealtimePath((req as { url?: string }).url, (req as { headers?: { host?: string } }).headers?.host)) {
+          return;
+        }
+        listener(req, socket, head);
+      });
+    }
+    return register(event, listener);
+  };
+  server.on = ((event: string | symbol, listener: (...args: unknown[]) => void) =>
+    wrapUpgradeRegistration(origOn as (event: string | symbol, listener: (...args: unknown[]) => void) => unknown, event, listener)) as typeof server.on;
+  server.addListener = ((event: string | symbol, listener: (...args: unknown[]) => void) =>
+    wrapUpgradeRegistration(origAddListener as (event: string | symbol, listener: (...args: unknown[]) => void) => unknown, event, listener)) as typeof server.addListener;
+
+  origOn('upgrade', (req, socket, head) => {
     let pathname = '/';
     try {
       pathname = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`).pathname;
@@ -55,29 +89,11 @@ async function start() {
 
     if (pathname === '/api/chat/realtime') {
       (socket as { setTimeout?: (ms: number) => void }).setTimeout?.(0);
-      const rawSocket = socket as unknown as { end: (...args: unknown[]) => unknown };
-      const origEnd = rawSocket.end.bind(socket);
-      rawSocket.end = (...args: unknown[]) => {
-        console.log('[ws] socket.end() stack:', new Error('socket.end').stack?.split('\n').slice(1, 5).join(' | '));
-        return origEnd(...args);
-      };
-      socket.on('end', () => {
-        console.log('[ws] raw socket FIN/end');
-      });
       socket.on('error', (err) => {
         console.error('[ws] raw socket error:', err.message);
       });
       const network = getRequestNetworkInfo({ headers: toFetchHeaders(req.headers) });
       wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
-        console.log('[ws] upgraded /api/chat/realtime');
-        let loggedFirstMsg = false;
-        ws.on('message', (data) => {
-          if (!loggedFirstMsg) {
-            loggedFirstMsg = true;
-            const size = typeof data === 'string' ? data.length : Buffer.isBuffer(data) ? data.length : 0;
-            console.log(`[ws] first frame received (${size} bytes)`);
-          }
-        });
         ws.on('error', (err) => {
           console.error('[ws] socket error:', err.message);
         });
@@ -91,9 +107,8 @@ async function start() {
           }
         }, 25_000);
         pingTimer.unref();
-        ws.on('close', (code?: number) => {
+        ws.on('close', () => {
           clearInterval(pingTimer);
-          console.log(`[ws] closed (code=${code ?? 'unknown'})`);
         });
         attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
           pollIntervalMs: 2500,
