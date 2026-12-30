@@ -224,6 +224,7 @@ export function attachRealtimeSocket(
           lastRoomMessageAt = new Date(Date.now() - 10_000);
           if (authTimer) clearTimeout(authTimer);
           authTimer = null;
+          console.log(`[ws] auth:ok readyState=${socket.readyState} user=${user.id}`);
           send(socket, { type: 'auth:ok', user });
           send(socket, { type: 'presence:list', userIds: initialPresence.userIds, roomOnlineCounts: initialRoomCounts });
           send(socket, { type: 'users:sync', users: initialRoster.users });
