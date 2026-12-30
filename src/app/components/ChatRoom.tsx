@@ -2869,6 +2869,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   };
 
   const openProfile = async (userId: string) => {
+    setSidebarOpen(false);
     if (profileCloseTimerRef.current) {
       window.clearTimeout(profileCloseTimerRef.current);
       profileCloseTimerRef.current = null;
@@ -4464,7 +4465,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               onOpenBirthdays={() => setBirthdayOpen(true)}
               onOpenSidebar={() => setSidebarOpen(true)}
               chatBackground={resolvedChatBg}
-              weatherPreset={chatWallWeatherPreset}
+              weatherPreset={selectedContact ? 'none' : chatWallWeatherPreset}
               onOpenRoomSettings={selectedRoom ? openRoomSettings : () => {}}
               onOpenConversation={contact => void openConversation(contact)}
               onSelectMessage={setSelectedMessageId}

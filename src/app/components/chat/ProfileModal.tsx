@@ -271,12 +271,12 @@ export default function ProfileModal({
             <SmartImage
               src={heroSrc}
               alt=""
-              width={240}
-              height={240}
-              sizes="(max-width: 768px) 100vw, 768px"
+              width={48}
+              height={48}
+              sizes="48px"
               quality={65}
               referrerPolicy="no-referrer"
-              className="h-full w-full scale-125 object-cover object-bottom opacity-60 saturate-150 blur-3xl"
+              className="h-full w-full scale-110 object-cover object-bottom opacity-55 saturate-150 blur-xl"
             />
             <div className="profile-modal-ambient-fade" />
           </div>
