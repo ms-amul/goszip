@@ -53,16 +53,6 @@ async function start() {
       return;
     }
 
-    if (pathname === '/ws-ping') {
-      (socket as { setTimeout?: (ms: number) => void }).setTimeout?.(0);
-      wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
-        ws.on('message', (data) => {
-          if (ws.readyState === 1) ws.send(typeof data === 'string' ? data : Buffer.from(data as Buffer).toString('utf8'));
-        });
-      });
-      return;
-    }
-
     if (pathname === '/api/chat/realtime') {
       (socket as { setTimeout?: (ms: number) => void }).setTimeout?.(0);
       socket.on('end', () => {

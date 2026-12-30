@@ -224,10 +224,11 @@ export function attachRealtimeSocket(
           lastRoomMessageAt = new Date(Date.now() - 10_000);
           if (authTimer) clearTimeout(authTimer);
           authTimer = null;
-          console.log(`[ws] auth:ok readyState=${socket.readyState} user=${user.id}`);
+          console.log(`[ws] auth:ok readyState=${socket.readyState} user=${user.id} rosterUsers=${initialRoster.users.length}`);
           send(socket, { type: 'auth:ok', user });
           send(socket, { type: 'presence:list', userIds: initialPresence.userIds, roomOnlineCounts: initialRoomCounts });
           send(socket, { type: 'users:sync', users: initialRoster.users });
+          console.log(`[ws] initial sync queued readyState=${socket.readyState} user=${user.id}`);
           const authServerNow = Date.now();
           for (const { peerId, session } of listActiveDmRadiosForUser(user.id)) {
             send(socket, {
