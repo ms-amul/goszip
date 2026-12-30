@@ -1876,8 +1876,27 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     let reconnectDelay = 1000;
     let reconnectTimer: number | undefined;
     let heartbeatTimer: number | undefined;
-    const endpoint = new URL('/api/chat/realtime', window.location.origin);
-    endpoint.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const fallbackEndpoint = () => {
+      const url = new URL('/api/chat/realtime', window.location.origin);
+      url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return url;
+    };
+    const configuredRealtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL?.trim();
+    let endpoint = fallbackEndpoint();
+    if (configuredRealtimeUrl) {
+      try {
+        const parsed = new URL(configuredRealtimeUrl, window.location.origin);
+        if (parsed.pathname === '/' || parsed.pathname === '') {
+          parsed.pathname = '/api/chat/realtime';
+        }
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+        }
+        endpoint = parsed;
+      } catch {
+        // Keep window.location.origin fallback when env value is malformed.
+      }
+    }
 
     const refreshPresence = async () => {
       try {
