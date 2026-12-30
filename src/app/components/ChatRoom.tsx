@@ -2205,7 +2205,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       };
       socket.onerror = () => {
         setSocketStatus('disconnected');
-        setSocketIssue('The Vercel WebSocket endpoint could not be reached.');
+        setSocketIssue('The realtime WebSocket endpoint could not be reached.');
       };
       socket.onclose = event => {
         if (socketRef.current === socket) socketRef.current = null;
