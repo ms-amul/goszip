@@ -58,6 +58,17 @@ async function start() {
       const network = getRequestNetworkInfo({ headers: toFetchHeaders(req.headers) });
       wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
         ws.on('error', () => {});
+        const pingTimer = setInterval(() => {
+          if (ws.readyState === 1) {
+            try {
+              (ws as unknown as { ping?: () => void }).ping?.();
+            } catch {
+              // Ignore ping write errors on closing sockets.
+            }
+          }
+        }, 25_000);
+        pingTimer.unref();
+        ws.on('close', () => clearInterval(pingTimer));
         attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
           pollIntervalMs: 2500,
         });
