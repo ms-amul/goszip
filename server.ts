@@ -54,10 +54,23 @@ async function start() {
     }
 
     if (pathname === '/api/chat/realtime') {
-      socket.on('error', () => {});
+      socket.on('error', (err) => {
+        console.error('[ws] raw socket error:', err.message);
+      });
       const network = getRequestNetworkInfo({ headers: toFetchHeaders(req.headers) });
       wss.handleUpgrade(req, socket, head, (ws: WsWebSocket) => {
-        ws.on('error', () => {});
+        console.log('[ws] upgraded /api/chat/realtime');
+        let loggedFirstMsg = false;
+        ws.on('message', (data) => {
+          if (!loggedFirstMsg) {
+            loggedFirstMsg = true;
+            const size = typeof data === 'string' ? data.length : Buffer.isBuffer(data) ? data.length : 0;
+            console.log(`[ws] first frame received (${size} bytes)`);
+          }
+        });
+        ws.on('error', (err) => {
+          console.error('[ws] socket error:', err.message);
+        });
         const pingTimer = setInterval(() => {
           if (ws.readyState === 1) {
             try {
@@ -68,7 +81,10 @@ async function start() {
           }
         }, 25_000);
         pingTimer.unref();
-        ws.on('close', () => clearInterval(pingTimer));
+        ws.on('close', (code?: number) => {
+          clearInterval(pingTimer);
+          console.log(`[ws] closed (code=${code ?? 'unknown'})`);
+        });
         attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
           pollIntervalMs: 2500,
         });
