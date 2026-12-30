@@ -1271,9 +1271,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     };
   }, []);
 
-  // Cross-instance backup sync only while that personal chat is open
+  // Cross-instance backup sync only while a shared YouTube player is active in the open personal chat
   useEffect(() => {
-    if (!selectedId || !token || !user?.id) return;
+    if (!selectedId || !token || !user?.id || (!youtubePlayer && !youtubeSyncPeerId)) return;
     const activePeerId = selectedId;
     if (!dmYtClientIdRef.current) {
       dmYtClientIdRef.current =
@@ -1311,13 +1311,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }
         )
         .catch(() => {});
-    }, socketStatusRef.current === 'connected' ? 3000 : 1000);
+    }, socketStatusRef.current === 'connected' ? 5000 : 2500);
 
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [selectedId, token, user?.id]);
+  }, [selectedId, token, user?.id, youtubePlayer, youtubeSyncPeerId]);
 
   const sendYoutubeCommand = useCallback(
     (func: 'playVideo' | 'pauseVideo' | 'nextVideo' | 'previousVideo') => {
@@ -1934,7 +1934,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
             }, 4000);
             void syncActiveThread();
-            void refreshPresence();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }));
@@ -2228,8 +2227,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       };
     };
 
+    let lastResumeSyncAt = 0;
     const onResume = () => {
       if (document.visibilityState === 'hidden') return;
+      const nowMs = Date.now();
+      if (nowMs - lastResumeSyncAt < 5000) return;
+      lastResumeSyncAt = nowMs;
       reconnectDelay = 1000;
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
@@ -2240,27 +2243,27 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         activeSocket.send(JSON.stringify({ type: 'heartbeat' }));
       } else {
         connect();
+        void refreshPresence();
       }
-      void refreshPresence();
       void syncUsersList();
       void syncRoomsList();
       void syncActiveThread();
     };
 
-    void refreshPresence();
     const presenceTimer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       if (socketStatusRef.current !== 'connected') {
         void refreshPresence();
       }
-    }, 35000);
+    }, 45000);
     // A healthy WebSocket already streams message events. Avoid repeatedly
     // downloading the full active thread while it is connected; reconcile
     // from HTTP only during an outage, with the socket poll as a fallback.
     const fallbackSyncTimer = window.setInterval(() => {
-      if (socketStatusRef.current === 'connected') return;
+      if (document.visibilityState === 'hidden' || socketStatusRef.current === 'connected') return;
       void syncActiveThread();
       void syncRoomsList();
-    }, 5000);
+    }, 8000);
 
     let keepaliveWorker: Worker | null = null;
     let workerBlobUrl = '';
@@ -2278,8 +2281,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }
         } else {
           connect();
-          void syncActiveThread();
-          if (workerTick % 4 === 0) void refreshPresence();
+          if (workerTick % 5 === 0) void refreshPresence();
         }
       };
     } catch {

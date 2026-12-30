@@ -264,21 +264,29 @@ export default function LiveStudioClient({
       presenceClientIdRef.current = crypto.randomUUID();
     }
 
-    const syncUsersAndPresence = async () => {
+    const syncUsersAndPresence = async (forceRoster = false) => {
+      if (document.visibilityState === 'hidden') return;
+      const wsOpen = socketRef.current?.readyState === WebSocket.OPEN;
       try {
-        const [usersRes, presenceRes, roomsRes] = await Promise.all([
-          fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } }),
-          fetch('/api/chat/presence', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ clientId: presenceClientIdRef.current, inLiveGame: true, activeRoomId: '' }),
-          }),
-          fetch('/api/chat/rooms', { headers: { Authorization: `Bearer ${token}` } }),
-        ]);
+        const presencePromise = fetch('/api/chat/presence', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId: presenceClientIdRef.current, inLiveGame: true, activeRoomId: '' }),
+        }).then(r => r.json());
+
+        if (!forceRoster && wsOpen) {
+          const presenceData = await presencePromise;
+          if (!active) return;
+          if (Array.isArray(presenceData?.userIds)) {
+            setOnlineIds(new Set((presenceData.userIds as string[]).filter(id => id !== user.id)));
+          }
+          return;
+        }
+
         const [usersData, presenceData, roomsData] = await Promise.all([
-          usersRes.json(),
-          presenceRes.json(),
-          roomsRes.json(),
+          fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
+          presencePromise,
+          fetch('/api/chat/rooms', { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
         ]);
         if (!active) return;
         if (Array.isArray(usersData?.users)) {
@@ -295,10 +303,10 @@ export default function LiveStudioClient({
       }
     };
 
-    void syncUsersAndPresence();
+    void syncUsersAndPresence(true);
     const timer = window.setInterval(() => {
-      void syncUsersAndPresence();
-    }, 20000);
+      void syncUsersAndPresence(false);
+    }, 45000);
 
     return () => {
       active = false;
