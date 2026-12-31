@@ -51,7 +51,7 @@ export async function PATCH(request: NextRequest) {
     if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const parsed = profileSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid profile.' }, { status: 400 });
-    if (parsed.data.autoReplyEnabled !== undefined && !canUseAutoReply(current)) {
+    if (parsed.data.autoReplyEnabled === true && !canUseAutoReply(current)) {
       return NextResponse.json({ error: 'Auto reply is not available for this account.' }, { status: 403 });
     }
     const updates: Record<string, unknown> = {};

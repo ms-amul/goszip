@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic';
 import { Menu, MessageCircle } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import { useThemePreference } from '@/app/components/ThemeProvider';
-import { hasAdminAccess, sortUsersByRank } from '@/lib/badges';
+import { canUseAutoReply, hasAdminAccess, sortUsersByRank } from '@/lib/badges';
 import { getSyncNow, recordServerTime } from '@/lib/syncClock';
 import {
   getChatDraft,
@@ -1761,6 +1761,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
                 const seenIds = new Set(prev.map(m => m.id));
                 const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
                 if (!additions.length) return current;
+                for (const item of additions) seenMessageIdsRef.current.add(item.id);
                 return { ...current, [peerId]: [...prev, ...additions] };
               }
               const next = syncThreadMessages(prev, data.messages);
@@ -1791,6 +1792,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
                 const seenIds = new Set(prev.map(m => m.id));
                 const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
                 if (!additions.length) return current;
+                for (const item of additions) seenMessageIdsRef.current.add(item.id);
                 return { ...current, [roomId]: [...prev, ...additions] };
               }
               const next = syncThreadMessages(prev, data.messages, roomId);
@@ -1953,6 +1955,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
             }, 4000);
             void syncActiveThread();
+            void syncRoomsList();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }));
@@ -3026,7 +3029,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           status: statusDraft,
           bio: bioDraft.trim(),
           dateOfBirth: birthDateDraft || null,
-          autoReplyEnabled: profileDetails?.autoReplyEnabled ?? false,
+          ...(canUseAutoReply(user) ? { autoReplyEnabled: profileDetails?.autoReplyEnabled ?? false } : {}),
         }),
       });
       const data = await response.json();

@@ -326,7 +326,7 @@ export function attachRealtimeSocket(
                 const sig = JSON.stringify(scribblePublic);
                 const prevSig = lastScribbleSignatures.get(rid);
                 lastScribbleSignatures.set(rid, sig);
-                if (prevSig !== undefined && prevSig !== sig) {
+                if ((prevSig === undefined && scribblePublic.status === 'playing') || (prevSig !== undefined && prevSig !== sig)) {
                   send(socket, { type: 'scribble:event', roomId: rid, event: 'state', scribble: scribblePublic });
                   send(socket, { type: 'room:scribble:status', roomId: rid, status: scribblePublic.status });
                 }
@@ -1216,15 +1216,24 @@ export function attachRealtimeSocket(
         const broadcastRadioToSession = (statePayload: unknown) => {
           const serverNow = Date.now();
           if (isRoomSession) {
+            const delivered = new Set<string>();
             const roomPeers = liveRooms.get(targetRoomId);
             if (roomPeers) {
               for (const [peerSocketId] of roomPeers) {
                 const target = localPeers.get(peerSocketId);
                 if (target) {
+                  delivered.add(peerSocketId);
                   send(target.socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
                 }
               }
-            } else {
+            }
+            for (const [peerSocketId, peer] of localPeers.entries()) {
+              if (!delivered.has(peerSocketId) && peer.joinedRooms.has(targetRoomId)) {
+                delivered.add(peerSocketId);
+                send(peer.socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
+              }
+            }
+            if (delivered.size === 0) {
               send(socket, { type: 'radio:state', sessionKey, serverNow, state: statePayload });
             }
           } else if (dmParticipantIds) {
@@ -1377,10 +1386,14 @@ export function attachRealtimeSocket(
       }
       try {
         await connectDB();
-        await ChatPresenceModel.updateOne(
-          { socketId },
-          { $set: { activeConversationId: '', expiresAt: new Date(Date.now() + PRESENCE_GRACE_MS) } }
-        );
+        if (wentOffline) {
+          await ChatPresenceModel.updateOne(
+            { socketId },
+            { $set: { activeConversationId: '', expiresAt: new Date(Date.now() + PRESENCE_GRACE_MS) } }
+          );
+        } else {
+          await ChatPresenceModel.deleteOne({ socketId });
+        }
       } catch (error) {
         console.error('Chatroom presence cleanup failed:', error);
       }
