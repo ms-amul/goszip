@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic';
 import { Menu, MessageCircle } from 'lucide-react';
 import type { ChatroomUser } from '@/app/components/AuthPanel';
 import { useThemePreference } from '@/app/components/ThemeProvider';
-import { hasAdminAccess, sortUsersByRank } from '@/lib/badges';
+import { canUseAutoReply, hasAdminAccess, sortUsersByRank } from '@/lib/badges';
 import { getSyncNow, recordServerTime } from '@/lib/syncClock';
 import {
   getChatDraft,
@@ -1761,6 +1761,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
                 const seenIds = new Set(prev.map(m => m.id));
                 const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
                 if (!additions.length) return current;
+                for (const item of additions) seenMessageIdsRef.current.add(item.id);
                 return { ...current, [peerId]: [...prev, ...additions] };
               }
               const next = syncThreadMessages(prev, data.messages);
@@ -1791,6 +1792,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
                 const seenIds = new Set(prev.map(m => m.id));
                 const additions = (data.messages as ChatMessage[]).filter(m => !seenIds.has(m.id));
                 if (!additions.length) return current;
+                for (const item of additions) seenMessageIdsRef.current.add(item.id);
                 return { ...current, [roomId]: [...prev, ...additions] };
               }
               const next = syncThreadMessages(prev, data.messages, roomId);
@@ -1876,8 +1878,27 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     let reconnectDelay = 1000;
     let reconnectTimer: number | undefined;
     let heartbeatTimer: number | undefined;
-    const endpoint = new URL('/api/chat/realtime', window.location.origin);
-    endpoint.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const fallbackEndpoint = () => {
+      const url = new URL('/api/chat/realtime', window.location.origin);
+      url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return url;
+    };
+    const configuredRealtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL?.trim();
+    let endpoint = fallbackEndpoint();
+    if (configuredRealtimeUrl) {
+      try {
+        const parsed = new URL(configuredRealtimeUrl, window.location.origin);
+        if (parsed.pathname === '/' || parsed.pathname === '') {
+          parsed.pathname = '/api/chat/realtime';
+        }
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+        }
+        endpoint = parsed;
+      } catch {
+        // Keep window.location.origin fallback when env value is malformed.
+      }
+    }
 
     const refreshPresence = async () => {
       try {
@@ -1934,6 +1955,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               }
             }, 4000);
             void syncActiveThread();
+            void syncRoomsList();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }));
@@ -3007,7 +3029,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           status: statusDraft,
           bio: bioDraft.trim(),
           dateOfBirth: birthDateDraft || null,
-          autoReplyEnabled: profileDetails?.autoReplyEnabled ?? false,
+          ...(canUseAutoReply(user) ? { autoReplyEnabled: profileDetails?.autoReplyEnabled ?? false } : {}),
         }),
       });
       const data = await response.json();
