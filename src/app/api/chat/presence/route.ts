@@ -67,11 +67,13 @@ export async function POST(request: NextRequest) {
         if (wasOffline && peer.userId !== userId) {
           sendSocketEvent(peer.socket, { type: 'presence:update', userId, online: true });
         }
-        sendSocketEvent(peer.socket, {
-          type: 'presence:list',
-          userIds: snapshot.userIds,
-          roomOnlineCounts: roomCountsForUser(snapshot, peer.userId),
-        });
+        if (prevSig !== nextSig) {
+          sendSocketEvent(peer.socket, {
+            type: 'presence:list',
+            userIds: snapshot.userIds,
+            roomOnlineCounts: roomCountsForUser(snapshot, peer.userId),
+          });
+        }
       }
     }
 

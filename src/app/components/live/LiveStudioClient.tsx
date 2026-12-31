@@ -334,8 +334,29 @@ export default function LiveStudioClient({
 
     const connect = () => {
       if (cancelled) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/api/chat/realtime`);
+      if (socketRef.current && (socketRef.current.readyState === WebSocket.OPEN || socketRef.current.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      const fallbackUrl = () => {
+        const u = new URL('/api/chat/realtime', window.location.origin);
+        u.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return u;
+      };
+      const configuredUrl = process.env.NEXT_PUBLIC_REALTIME_URL?.trim();
+      let wsUrl = fallbackUrl();
+      if (configuredUrl) {
+        try {
+          const parsed = new URL(configuredUrl, window.location.origin);
+          if (parsed.pathname === '/' || parsed.pathname === '') parsed.pathname = '/api/chat/realtime';
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+          }
+          wsUrl = parsed;
+        } catch {
+          // Use same-origin fallback when env value is malformed.
+        }
+      }
+      const ws = new WebSocket(wsUrl);
       socketRef.current = ws;
 
       ws.onopen = () => {
@@ -351,7 +372,7 @@ export default function LiveStudioClient({
             setSocket(ws);
             if (heartbeat) window.clearInterval(heartbeat);
             heartbeat = window.setInterval(() => {
-              if (ws.readyState === WebSocket.OPEN) {
+              if (document.visibilityState === 'visible' && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'heartbeat' }));
               }
             }, 25000);
@@ -403,10 +424,26 @@ export default function LiveStudioClient({
       };
     };
 
+    const onResume = () => {
+      if (document.visibilityState === 'hidden') return;
+      wsFailures = 0;
+      const active = socketRef.current;
+      if (active?.readyState === WebSocket.OPEN) {
+        active.send(JSON.stringify({ type: 'heartbeat' }));
+      } else {
+        connect();
+      }
+    };
+    window.addEventListener('focus', onResume);
+    window.addEventListener('online', onResume);
+    document.addEventListener('visibilitychange', onResume);
     connect();
 
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('online', onResume);
+      document.removeEventListener('visibilitychange', onResume);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (heartbeat) window.clearInterval(heartbeat);
       socketRef.current?.close();

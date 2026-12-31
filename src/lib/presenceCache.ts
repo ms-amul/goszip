@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { sortUsersByRank } from '@/lib/badges';
 import { isLiveBotOnline } from '@/lib/liveBots';
 import type { UserStatus } from '@/lib/profile';
+import { presenceRegistry } from '@/lib/presenceRegistry';
+import { localPeers } from '@/lib/realtimeHub';
 import ChatRoom from '@/models/ChatRoom';
 import LiveBot from '@/models/LiveBot';
 import ChatPresenceModel from '@/models/ChatPresence';
@@ -79,11 +81,15 @@ export async function getCachedPresenceSnapshot(forceRefresh = false): Promise<C
   const pending = (async () => {
     const cachedRooms = globalCache.__goszipPresenceRoomsCache;
     const roomsFresh = cachedRooms && now - cachedRooms.cachedAt < PRESENCE_ROOMS_CACHE_TTL_MS;
+    const useInMemoryPresence = Boolean(process.env.FLY_APP_NAME) || localPeers.size > 0 || presenceRegistry.hasActiveSockets();
+
     const [presenceRows, freshRooms] = await Promise.all([
-      ChatPresenceModel.find({ expiresAt: { $gt: new Date() } })
-        .select('userId activeRoomId inLiveGame updatedAt')
-        .sort({ updatedAt: 1 })
-        .lean(),
+      useInMemoryPresence
+        ? Promise.resolve(null)
+        : ChatPresenceModel.find({ expiresAt: { $gt: new Date() } })
+            .select('userId activeRoomId inLiveGame updatedAt')
+            .sort({ updatedAt: 1 })
+            .lean(),
       roomsFresh
         ? Promise.resolve(null)
         : ChatRoom.find({ deletedAt: null, isAdult: { $ne: true } }).select('_id isStaff members').lean(),
@@ -102,44 +108,61 @@ export async function getCachedPresenceSnapshot(forceRefresh = false): Promise<C
     if (freshRooms) {
       globalCache.__goszipPresenceRoomsCache = { rooms: roomsMeta, cachedAt: Date.now() };
     }
-    const onlineSet = new Set<string>();
-    const liveUsers = new Set<string>();
-    const userActiveRoom = new Map<string, string>();
-    for (const row of presenceRows) {
-      const uid = String(row.userId);
-      onlineSet.add(uid);
-      if (row.inLiveGame) {
-        liveUsers.add(uid);
-      }
-      if (typeof row.activeRoomId === 'string' && row.activeRoomId) {
-        userActiveRoom.set(uid, row.activeRoomId);
-      }
-    }
-    const usersByRoom = new Map<string, string[]>();
-    for (const uid of onlineSet) {
-      if (liveUsers.has(uid)) continue;
-      const rid = userActiveRoom.get(uid);
-      if (!rid) continue;
-      const list = usersByRoom.get(rid);
-      if (list) list.push(uid);
-      else usersByRoom.set(rid, [uid]);
-    }
-    const userIds = [...onlineSet];
-    const serializedRooms = roomsMeta.map(room => {
-      const activeInRoom = usersByRoom.get(room.id);
-      let onlineCount = 0;
-      if (activeInRoom) {
-        for (const uid of activeInRoom) {
-          if (room.memberSet.has(uid)) onlineCount += 1;
-        }
-      }
-      return {
+
+    let onlineSet: Set<string>;
+    let userIds: string[];
+    let serializedRooms: CachedPresenceSnapshot['rooms'];
+
+    if (useInMemoryPresence) {
+      userIds = presenceRegistry.getOnlineUserIds();
+      onlineSet = new Set(userIds);
+      const counts = presenceRegistry.getRoomOnlineCounts(roomsMeta);
+      serializedRooms = roomsMeta.map(room => ({
         id: room.id,
         isStaff: room.isStaff,
         memberIds: room.memberIds,
-        onlineCount,
-      };
-    });
+        onlineCount: counts.get(room.id) ?? 0,
+      }));
+    } else {
+      onlineSet = new Set<string>();
+      const liveUsers = new Set<string>();
+      const userActiveRoom = new Map<string, string>();
+      for (const row of presenceRows || []) {
+        const uid = String(row.userId);
+        onlineSet.add(uid);
+        if (row.inLiveGame) {
+          liveUsers.add(uid);
+        }
+        if (typeof row.activeRoomId === 'string' && row.activeRoomId) {
+          userActiveRoom.set(uid, row.activeRoomId);
+        }
+      }
+      const usersByRoom = new Map<string, string[]>();
+      for (const uid of onlineSet) {
+        if (liveUsers.has(uid)) continue;
+        const rid = userActiveRoom.get(uid);
+        if (!rid) continue;
+        const list = usersByRoom.get(rid);
+        if (list) list.push(uid);
+        else usersByRoom.set(rid, [uid]);
+      }
+      userIds = [...onlineSet];
+      serializedRooms = roomsMeta.map(room => {
+        const activeInRoom = usersByRoom.get(room.id);
+        let onlineCount = 0;
+        if (activeInRoom) {
+          for (const uid of activeInRoom) {
+            if (room.memberSet.has(uid)) onlineCount += 1;
+          }
+        }
+        return {
+          id: room.id,
+          isStaff: room.isStaff,
+          memberIds: room.memberIds,
+          onlineCount,
+        };
+      });
+    }
     const nextSnapshot: CachedPresenceSnapshot = {
       userIds,
       onlineSet,

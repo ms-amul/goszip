@@ -17,13 +17,10 @@ import { sanitizeGameForClient, type ChatGameState } from '@/lib/games';
 import { serializeScribbleState } from '@/lib/scribble';
 import { hydrateMessageMedia, type StoredMediaMeta } from '@/lib/mediaStorage';
 import {
-  ChatPresenceModel,
   getCachedPresenceSnapshot,
   getCachedUserRoster,
   invalidatePresenceCache,
-  PRESENCE_GRACE_MS,
   PRESENCE_LEASE_MS,
-  PRESENCE_WRITE_THROTTLE_MS,
   roomCountsForUser,
 } from '@/lib/presenceCache';
 import {
@@ -104,7 +101,7 @@ export function attachRealtimeSocket(
   let previousOnlineIds = new Set<string>();
   let lastRoomCountsSig = '';
   let lastRosterSignature = '';
-  let lastLeaseWriteAt = 0;
+  let lastClientHeartbeatAt = Date.now();
   const lastGameSignatures = new Map<string, string>();
   const lastScribbleSignatures = new Map<string, string>();
   const knownGameTargets = new Map<string, { peerIds?: [string, string]; roomId?: string }>();
@@ -114,16 +111,6 @@ export function attachRealtimeSocket(
     scribble?: Record<string, unknown> | null;
   }> = [];
   let lastRoomsFetchAt = 0;
-
-  const touchPresenceLease = async (userId: string, force = false) => {
-    const nowMs = Date.now();
-    if (!force && nowMs - lastLeaseWriteAt < PRESENCE_WRITE_THROTTLE_MS) return;
-    lastLeaseWriteAt = nowMs;
-    await Promise.all([
-      ChatPresenceModel.updateOne({ socketId }, { $set: { expiresAt: new Date(nowMs + PRESENCE_LEASE_MS) } }),
-      User.updateOne({ _id: userId }, { $set: { lastActive: new Date(nowMs) } }),
-    ]);
-  };
 
   webSocket.on('message', async (data: SocketMessageData) => {
       let message: Record<string, unknown>;
@@ -215,8 +202,6 @@ export function attachRealtimeSocket(
             socketId,
             availability: (account as { status?: 'free' | 'offline' | 'dnd' }).status || 'free',
           });
-          await ChatPresenceModel.create({ userId: user.id, socketId, username: user.username, expiresAt: new Date(Date.now() + PRESENCE_LEASE_MS) });
-          lastLeaseWriteAt = Date.now();
           invalidatePresenceCache();
           const initialPresence = await getCachedPresenceSnapshot(true);
           previousOnlineIds = new Set(initialPresence.onlineSet);
@@ -252,7 +237,6 @@ export function attachRealtimeSocket(
             const runSlowChecks = pollTick === 1 || pollTick % 4 === 0;
             try {
               const now = new Date();
-              await touchPresenceLease(user.id);
               const snapshot = await getCachedPresenceSnapshot();
               const onlineIds = snapshot.onlineSet;
               let presenceChanged = false;
@@ -518,7 +502,24 @@ export function attachRealtimeSocket(
       }
 
       if (message.type === 'heartbeat') {
-        presenceRegistry.touchHeartbeat(socketId);
+        const nowMs = Date.now();
+        const wasStale = nowMs - lastClientHeartbeatAt >= PRESENCE_LEASE_MS;
+        lastClientHeartbeatAt = nowMs;
+        const restored = presenceRegistry.touchHeartbeat(socketId, nowMs);
+        if (!restored) {
+          presenceRegistry.registerSocket({
+            userId: user.id,
+            username: user.username,
+            socketId,
+            now: nowMs,
+          });
+        }
+        if (wasStale || !restored) {
+          invalidatePresenceCache();
+          if (!restored) {
+            broadcastLocalPresence(socketId, user.id, true);
+          }
+        }
         return;
       }
 
@@ -530,16 +531,20 @@ export function attachRealtimeSocket(
             deletedAt: null,
             $or: [{ members: user.id }, { visibility: 'public', isStaff: { $ne: true } }],
           })
-            .select('_id members visibility isStaff passwordHash passwordUpdatedAt passwordPasses')
+            .select('_id members visibility isStaff roomType scribble passwordHash passwordUpdatedAt passwordPasses')
             .lean();
           if (roomDoc && hasValidRoomPass(roomDoc, user.id)) {
             localPeers.get(socketId)?.joinedRooms.add(message.roomId);
             presenceRegistry.setActiveRoom(socketId, message.roomId);
-            await ChatPresenceModel.updateOne(
-              { socketId },
-              { $set: { activeRoomId: message.roomId, inLiveGame: false, updatedAt: new Date() } }
-            );
+            lastRoomsFetchAt = 0;
             invalidatePresenceCache();
+            const roomMeta = roomDoc as { roomType?: string; scribble?: Record<string, unknown> | null };
+            if (roomMeta.roomType === 'scribble' && roomMeta.scribble) {
+              const scribblePublic = serializeScribbleState(roomMeta.scribble, user.id);
+              lastScribbleSignatures.set(message.roomId, JSON.stringify(scribblePublic));
+              send(socket, { type: 'scribble:event', roomId: message.roomId, event: 'state', scribble: scribblePublic });
+              send(socket, { type: 'room:scribble:status', roomId: message.roomId, status: scribblePublic.status });
+            }
           }
         } catch (error) {
           console.error('Unable to join live room:', error);
@@ -641,17 +646,7 @@ export function attachRealtimeSocket(
         const peerId = typeof message.userId === 'string' && mongoose.isValidObjectId(message.userId) && message.userId !== user.id
           ? message.userId
           : '';
-        try {
-          presenceRegistry.setActiveConversation(socketId, peerId);
-          await connectDB();
-          if (peerId && !(await User.exists({ _id: peerId }))) return;
-          await ChatPresenceModel.updateOne(
-            { socketId },
-            { $set: { activeConversationId: peerId, updatedAt: new Date() } }
-          );
-        } catch (error) {
-          console.error('Unable to update active chat presence:', error);
-        }
+        presenceRegistry.setActiveConversation(socketId, peerId);
         return;
       }
 
@@ -991,10 +986,7 @@ export function attachRealtimeSocket(
         const existingPeers = [...roomPeers.values()].filter(p => p.socketId !== socketId);
         roomPeers.set(socketId, peerState);
         presenceRegistry.setInLiveGame(socketId, true);
-        void ChatPresenceModel.updateOne(
-          { socketId },
-          { $set: { inLiveGame: true, activeRoomId: '', updatedAt: new Date() } }
-        ).then(() => invalidatePresenceCache());
+        invalidatePresenceCache();
         send(socket, { type: 'live:peers', roomId, selfSocketId: socketId, peers: existingPeers });
         for (const other of existingPeers) {
           const target = localPeers.get(other.socketId);
@@ -1008,10 +1000,7 @@ export function attachRealtimeSocket(
       if (message.type === 'live:leave' && typeof message.roomId === 'string') {
         removePeerFromLiveRoom(message.roomId, socketId);
         presenceRegistry.setInLiveGame(socketId, false);
-        void ChatPresenceModel.updateOne(
-          { socketId },
-          { $set: { inLiveGame: false, updatedAt: new Date() } }
-        ).then(() => invalidatePresenceCache());
+        invalidatePresenceCache();
         return;
       }
 
@@ -1390,20 +1379,14 @@ export function attachRealtimeSocket(
       removePeerFromAllLiveRooms(socketId);
       localPeers.delete(socketId);
       if (wentOffline) {
+        invalidatePresenceCache();
         broadcastLocalPresence(socketId, user.id, false);
-      }
-      try {
-        await connectDB();
-        if (wentOffline) {
-          await ChatPresenceModel.updateOne(
-            { socketId },
-            { $set: { activeConversationId: '', expiresAt: new Date(Date.now() + PRESENCE_GRACE_MS) } }
-          );
-        } else {
-          await ChatPresenceModel.deleteOne({ socketId });
+        try {
+          await connectDB();
+          await User.updateOne({ _id: user.id }, { $set: { lastActive: new Date() } });
+        } catch (error) {
+          console.error('Chatroom lastActive cleanup failed:', error);
         }
-      } catch (error) {
-        console.error('Chatroom presence cleanup failed:', error);
       }
     });
 }
