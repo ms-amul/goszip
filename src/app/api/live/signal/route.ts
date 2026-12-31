@@ -6,9 +6,27 @@ import { LiveRoomPeer, LiveSignalEvent } from '@/models/LiveSignal';
 export const dynamic = 'force-dynamic';
 
 const PEER_TTL_MS = 35_000;
+const PEER_HEARTBEAT_THROTTLE_MS = 15_000;
 const EVENT_TTL_MS = 60_000;
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const SOCKET_ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
+
+const globalSignalCache = globalThis as typeof globalThis & {
+  __goszipPeerHeartbeatAt?: Map<string, number>;
+};
+
+function shouldWritePeerHeartbeat(roomId: string, userId: string, nowMs: number): boolean {
+  const map = globalSignalCache.__goszipPeerHeartbeatAt ?? (globalSignalCache.__goszipPeerHeartbeatAt = new Map());
+  const key = `${roomId}:${userId}`;
+  const lastAt = map.get(key) ?? 0;
+  if (nowMs - lastAt < PEER_HEARTBEAT_THROTTLE_MS) return false;
+  if (map.size > 2000) {
+    const oldest = map.keys().next().value;
+    if (oldest) map.delete(oldest);
+  }
+  map.set(key, nowMs);
+  return true;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -39,22 +57,24 @@ export async function GET(request: NextRequest) {
       screen: false,
       joinedAt: now,
     };
-    try {
-      await LiveRoomPeer.updateOne(
-        peerFilter,
-        {
-          $set: { expiresAt: nextExpiry, updatedAt: now, username: user.username },
-          $setOnInsert: peerInsert,
-        },
-        { upsert: true }
-      );
-    } catch (err) {
-      if ((err as { code?: number })?.code === 11000) {
-        await LiveRoomPeer.updateOne(peerFilter, {
-          $set: { expiresAt: nextExpiry, updatedAt: now, username: user.username },
-        });
-      } else {
-        throw err;
+    if (shouldWritePeerHeartbeat(roomId, userId, now.getTime())) {
+      try {
+        await LiveRoomPeer.updateOne(
+          peerFilter,
+          {
+            $set: { expiresAt: nextExpiry, updatedAt: now, username: user.username },
+            $setOnInsert: peerInsert,
+          },
+          { upsert: true }
+        );
+      } catch (err) {
+        if ((err as { code?: number })?.code === 11000) {
+          await LiveRoomPeer.updateOne(peerFilter, {
+            $set: { expiresAt: nextExpiry, updatedAt: now, username: user.username },
+          });
+        } else {
+          throw err;
+        }
       }
     }
 
