@@ -4,6 +4,7 @@ import { getRequestUser } from '@/lib/auth';
 import { sortUsersByRank } from '@/lib/badges';
 import { isLiveBotOnline } from '@/lib/liveBots';
 import { connectDB } from '@/lib/mongodb';
+import { getCachedUserRoster } from '@/lib/presenceCache';
 import LiveBot from '@/models/LiveBot';
 import User from '@/models/User';
 
@@ -13,6 +14,28 @@ interface ContactRecord {
   _id: mongoose.Types.ObjectId;
   username: string;
   lastActive?: Date | null;
+}
+
+const BOT_CACHE_TTL_MS = 30_000;
+const globalBotCache = globalThis as typeof globalThis & {
+  __goszipLiveBotCache?: {
+    botsByUserId: Map<string, { availability?: string; onlineUntil?: Date | null; dailyStart?: string; dailyEnd?: string; timezone?: string }>;
+    cachedAt: number;
+  } | null;
+};
+
+async function getCachedBotsMap() {
+  const now = Date.now();
+  const cached = globalBotCache.__goszipLiveBotCache;
+  if (cached && now - cached.cachedAt < BOT_CACHE_TTL_MS) {
+    return cached.botsByUserId;
+  }
+  const bots = await LiveBot.find({})
+    .select('userId availability onlineUntil dailyStart dailyEnd timezone')
+    .lean();
+  const botsByUserId = new Map(bots.map(bot => [bot.userId.toString(), bot]));
+  globalBotCache.__goszipLiveBotCache = { botsByUserId, cachedAt: now };
+  return botsByUserId;
 }
 
 export async function GET(request: NextRequest) {
@@ -28,6 +51,16 @@ export async function GET(request: NextRequest) {
     const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
 
     await connectDB();
+    if (!search && offset === 0 && limit >= 200) {
+      const roster = await getCachedUserRoster(currentUser._id.toString());
+      return NextResponse.json({
+        success: true,
+        users: roster.users,
+        hasMore: false,
+        nextOffset: null,
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const query: Record<string, unknown> = { _id: { $ne: currentUser._id } };
     if (search) query.username = { $regex: search.slice(0, 40), $options: 'i' };
 
@@ -40,10 +73,7 @@ export async function GET(request: NextRequest) {
 
     const hasMore = users.length > limit;
     const pageUsers = hasMore ? users.slice(0, limit) : users;
-    const bots = await LiveBot.find({ userId: { $in: pageUsers.map(user => user._id) } })
-      .select('userId availability onlineUntil dailyStart dailyEnd timezone')
-      .lean();
-    const botsByUserId = new Map(bots.map(bot => [bot.userId.toString(), bot]));
+    const botsByUserId = pageUsers.length > 0 ? await getCachedBotsMap() : new Map();
     const mapped = sortUsersByRank(pageUsers.map(user => ({
       id: user._id.toString(),
       username: user.username,

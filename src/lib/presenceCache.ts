@@ -11,8 +11,9 @@ export const PRESENCE_GRACE_MS = 60_000;
 export const PRESENCE_LEASE_MS = 65_000;
 export const PRESENCE_WRITE_THROTTLE_MS = 40_000;
 
-const PRESENCE_CACHE_TTL_MS = 4_000;
-const ROSTER_CACHE_TTL_MS = 15_000;
+const PRESENCE_CACHE_TTL_MS = 10_000;
+const ROSTER_CACHE_TTL_MS = 30_000;
+const PRESENCE_ROOMS_CACHE_TTL_MS = 30_000;
 
 export { default as ChatPresenceModel } from '@/models/ChatPresence';
 
@@ -49,6 +50,10 @@ interface CachedRosterSnapshot {
 const globalCache = globalThis as typeof globalThis & {
   __goszipPresenceCache?: CachedPresenceSnapshot | null;
   __goszipPresenceInflight?: Promise<CachedPresenceSnapshot> | null;
+  __goszipPresenceRoomsCache?: {
+    rooms: Array<{ id: string; isStaff: boolean; memberIds: string[]; memberSet: Set<string> }>;
+    cachedAt: number;
+  } | null;
   __goszipRosterCache?: CachedRosterSnapshot | null;
   __goszipRosterInflight?: Promise<CachedRosterSnapshot> | null;
 };
@@ -72,13 +77,31 @@ export async function getCachedPresenceSnapshot(forceRefresh = false): Promise<C
   }
 
   const pending = (async () => {
-    const [presenceRows, rooms] = await Promise.all([
+    const cachedRooms = globalCache.__goszipPresenceRoomsCache;
+    const roomsFresh = cachedRooms && now - cachedRooms.cachedAt < PRESENCE_ROOMS_CACHE_TTL_MS;
+    const [presenceRows, freshRooms] = await Promise.all([
       ChatPresenceModel.find({ expiresAt: { $gt: new Date() } })
         .select('userId activeRoomId inLiveGame updatedAt')
         .sort({ updatedAt: 1 })
         .lean(),
-      ChatRoom.find({ deletedAt: null, isAdult: { $ne: true } }).select('_id isStaff members').lean(),
+      roomsFresh
+        ? Promise.resolve(null)
+        : ChatRoom.find({ deletedAt: null, isAdult: { $ne: true } }).select('_id isStaff members').lean(),
     ]);
+    const roomsMeta = freshRooms
+      ? freshRooms.map(room => {
+          const memberIds: string[] = (room.members || []).map((id: mongoose.Types.ObjectId) => id.toString());
+          return {
+            id: String(room._id),
+            isStaff: Boolean(room.isStaff),
+            memberIds,
+            memberSet: new Set<string>(memberIds),
+          };
+        })
+      : cachedRooms!.rooms;
+    if (freshRooms) {
+      globalCache.__goszipPresenceRoomsCache = { rooms: roomsMeta, cachedAt: Date.now() };
+    }
     const onlineSet = new Set<string>();
     const liveUsers = new Set<string>();
     const userActiveRoom = new Map<string, string>();
@@ -92,21 +115,28 @@ export async function getCachedPresenceSnapshot(forceRefresh = false): Promise<C
         userActiveRoom.set(uid, row.activeRoomId);
       }
     }
+    const usersByRoom = new Map<string, string[]>();
+    for (const uid of onlineSet) {
+      if (liveUsers.has(uid)) continue;
+      const rid = userActiveRoom.get(uid);
+      if (!rid) continue;
+      const list = usersByRoom.get(rid);
+      if (list) list.push(uid);
+      else usersByRoom.set(rid, [uid]);
+    }
     const userIds = [...onlineSet];
-    const serializedRooms = rooms.map(room => {
-      const roomId = room._id.toString();
-      const memberIds = (room.members || []).map((id: mongoose.Types.ObjectId) => id.toString());
-      const memberSet = new Set(memberIds);
+    const serializedRooms = roomsMeta.map(room => {
+      const activeInRoom = usersByRoom.get(room.id);
       let onlineCount = 0;
-      for (const uid of onlineSet) {
-        if (!liveUsers.has(uid) && userActiveRoom.get(uid) === roomId && memberSet.has(uid)) {
-          onlineCount += 1;
+      if (activeInRoom) {
+        for (const uid of activeInRoom) {
+          if (room.memberSet.has(uid)) onlineCount += 1;
         }
       }
       return {
-        id: roomId,
-        isStaff: Boolean(room.isStaff),
-        memberIds,
+        id: room.id,
+        isStaff: room.isStaff,
+        memberIds: room.memberIds,
         onlineCount,
       };
     });

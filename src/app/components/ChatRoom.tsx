@@ -355,7 +355,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/theme', { cache: 'no-store' })
+    void fetch('/api/theme', { cache: 'no-cache' })
       .then(async res => {
         if (!active || !res.ok) return;
         const data = (await res.json()) as { theme?: SiteThemeConfig };
@@ -1288,7 +1288,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     let active = true;
 
     const timer = window.setInterval(() => {
-      if (!active || document.visibilityState === 'hidden') return;
+      if (!active || document.visibilityState === 'hidden' || socketStatusRef.current === 'connected') return;
       void fetch(
         `/api/live/signal?roomId=${encodeURIComponent(dmRoomId)}&socketId=${encodeURIComponent(dmYtClientIdRef.current)}&since=${encodeURIComponent(dmYtSinceRef.current)}`,
         { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } }
@@ -1311,7 +1311,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }
         )
         .catch(() => {});
-    }, socketStatusRef.current === 'connected' ? 5000 : 2500);
+    }, 6000);
 
     return () => {
       active = false;
@@ -1484,7 +1484,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     if (!user || !token) return;
     let cancelled = false;
     let disposeRealtime: () => void = () => {};
-    let syncingUsers = false;
+    let syncingUsersPromise: Promise<void> | null = null;
+    let lastUsersSyncAt = 0;
 
     const applyUsersRoster = (usersList: Array<Omit<Contact, 'unreadCount' | 'lastMessage' | 'lastMessageAt'>>) => {
       syncPfpRegistry(usersList);
@@ -1505,21 +1506,27 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       });
     };
 
-    const syncUsersList = async () => {
-      if (syncingUsers || cancelled) return;
-      syncingUsers = true;
-      try {
-        const response = await fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } });
-        if (!response.ok) return;
-        const data = await response.json();
-        if (!cancelled && data.success && Array.isArray(data.users)) {
-          applyUsersRoster(data.users);
+    const syncUsersList = async (force = false) => {
+      if (cancelled) return;
+      if (syncingUsersPromise) return syncingUsersPromise;
+      const nowMs = Date.now();
+      if (!force && nowMs - lastUsersSyncAt < 15_000) return;
+      syncingUsersPromise = (async () => {
+        try {
+          const response = await fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok) return;
+          const data = await response.json();
+          if (!cancelled && data.success && Array.isArray(data.users)) {
+            lastUsersSyncAt = Date.now();
+            applyUsersRoster(data.users);
+          }
+        } catch {
+          // Socket roster sync or next refresh will recover.
+        } finally {
+          syncingUsersPromise = null;
         }
-      } catch {
-        // Socket roster sync or next refresh will recover.
-      } finally {
-        syncingUsers = false;
-      }
+      })();
+      return syncingUsersPromise;
     };
 
     const syncRoomsList = async () => {
@@ -1876,6 +1883,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     };
 
     let reconnectDelay = 1000;
+    let consecutiveHandshakeFailures = 0;
+    let socketAuthedForCurrentAttempt = false;
     let reconnectTimer: number | undefined;
     let heartbeatTimer: number | undefined;
     const fallbackEndpoint = () => {
@@ -1927,6 +1936,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         return;
       }
       setSocketStatus('connecting');
+      socketAuthedForCurrentAttempt = false;
       const socket = new WebSocket(endpoint);
       socketRef.current = socket;
       socket.onopen = () => {
@@ -1936,6 +1946,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         try {
           const message = JSON.parse(String(event.data));
           if (message.type === 'auth:ok') {
+            socketAuthedForCurrentAttempt = true;
+            consecutiveHandshakeFailures = 0;
             setSocketStatus('connected');
             setSocketIssue('');
             reconnectDelay = 1000;
@@ -2133,10 +2145,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           } else if (message.type === 'rooms:cleared') {
             setRoomMessages({});
             setRoomNotifications({});
-          } else if (message.type === 'theme:updated' && message.theme && typeof message.theme === 'object') {
-            const incoming = message.theme as SiteThemeConfig;
-            setSiteTheme(incoming);
-            writeCachedSiteTheme(incoming);
           } else if (message.type === 'chat:unread') {
             handleUnread(message);
           } else if (message.type === 'chat:radio' && typeof message.fromUserId === 'string' && message.state) {
@@ -2242,6 +2250,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             return;
           }
+          if (!socketAuthedForCurrentAttempt) {
+            consecutiveHandshakeFailures += 1;
+            if (consecutiveHandshakeFailures >= 5) {
+              setSocketIssue('Realtime connection paused after repeated handshake failures. Resume or reload to retry.');
+              return;
+            }
+          }
           const delay = reconnectDelay + Math.random() * 600;
           reconnectDelay = Math.min(reconnectDelay * 2, 30000);
           reconnectTimer = window.setTimeout(connect, delay);
@@ -2256,6 +2271,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (nowMs - lastResumeSyncAt < 5000) return;
       lastResumeSyncAt = nowMs;
       reconnectDelay = 1000;
+      consecutiveHandshakeFailures = 0;
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = undefined;
@@ -2285,7 +2301,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (document.visibilityState === 'hidden' || socketStatusRef.current === 'connected') return;
       void syncActiveThread();
       void syncRoomsList();
-    }, 8000);
+    }, 20000);
 
     let keepaliveWorker: Worker | null = null;
     let workerBlobUrl = '';
@@ -2301,7 +2317,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           if (workerTick % 4 === 0) {
             activeSocket.send(JSON.stringify({ type: 'heartbeat' }));
           }
-        } else {
+        } else if (consecutiveHandshakeFailures < 5) {
           connect();
           if (workerTick % 5 === 0) void refreshPresence();
         }
@@ -2461,28 +2477,32 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'chat:active', userId: selectedId || '' }));
     }
-    void fetch('/api/chat/presence', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId: presenceClientIdRef.current,
-        activeRoomId: currentRoomId,
-        activeConversationId: selectedId || '',
-      }),
-    })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data && Array.isArray(data.roomOnlineCounts)) {
-          const counts = new Map(
-            (data.roomOnlineCounts as Array<{ roomId: string; onlineCount: number }>).map(item => [
-              item.roomId,
-              item.onlineCount,
-            ])
-          );
-          setRooms(current => current.map(room => ({ ...room, onlineCount: counts.get(room.id) ?? 0 })));
-        }
+    const timer = window.setTimeout(() => {
+      if (!presenceClientIdRef.current) return;
+      void fetch('/api/chat/presence', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: presenceClientIdRef.current,
+          activeRoomId: currentRoomId,
+          activeConversationId: selectedId || '',
+        }),
       })
-      .catch(() => undefined);
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data && Array.isArray(data.roomOnlineCounts)) {
+            const counts = new Map(
+              (data.roomOnlineCounts as Array<{ roomId: string; onlineCount: number }>).map(item => [
+                item.roomId,
+                item.onlineCount,
+              ])
+            );
+            setRooms(current => current.map(room => ({ ...room, onlineCount: counts.get(room.id) ?? 0 })));
+          }
+        })
+        .catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [activeRoomId, selectedId, token]);
 
   useEffect(() => {

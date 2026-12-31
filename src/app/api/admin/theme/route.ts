@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getManagementViewer } from '@/lib/admin';
 import { connectDB } from '@/lib/mongodb';
-import { broadcastThemeUpdated } from '@/lib/realtimeHub';
 import {
   isValidSidebarWeatherPreset,
   isValidWeatherTarget,
@@ -100,8 +99,6 @@ export async function PATCH(request: NextRequest) {
       version: typeof updated?.version === 'number' ? updated.version : 1,
       updatedAt: updated?.updatedAt ? new Date(updated.updatedAt).toISOString() : new Date().toISOString(),
     };
-
-    broadcastThemeUpdated(theme);
 
     return NextResponse.json({ theme });
   } catch (error) {

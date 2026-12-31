@@ -11,9 +11,7 @@ import ChatRoom from '@/models/ChatRoom';
 import ChatRoomMessage from '@/models/ChatRoomMessage';
 import AdminBroadcast from '@/models/AdminBroadcast';
 import LiveBot from '@/models/LiveBot';
-import { SiteTheme } from '@/models/SiteTheme';
 import User from '@/models/User';
-import { isValidSidebarWeatherPreset } from '@/lib/siteTheme';
 import { sanitizeReplyTo } from '@/lib/reply';
 import { sanitizeGameForClient, type ChatGameState } from '@/lib/games';
 import { serializeScribbleState } from '@/lib/scribble';
@@ -48,7 +46,8 @@ import { ensurePresenceCleanupScheduler, presenceRegistry } from '@/lib/presence
 import { radioSessionEngine, type RadioCommand } from '@/lib/radioSessionEngine';
 
 export const REALTIME_MAX_PAYLOAD_BYTES = 1_500_000;
-const DEFAULT_POLL_INTERVAL_MS = 4000;
+const DEFAULT_POLL_INTERVAL_MS = 12_000;
+const ROOM_MEMBERSHIP_CACHE_MS = 20_000;
 const liveMediaMaxBytes = 1_048_576;
 
 const allowedMediaTypes = new Set([
@@ -105,11 +104,16 @@ export function attachRealtimeSocket(
   let previousOnlineIds = new Set<string>();
   let lastRoomCountsSig = '';
   let lastRosterSignature = '';
-  let lastThemeVersion: number | null = null;
   let lastLeaseWriteAt = 0;
   const lastGameSignatures = new Map<string, string>();
   const lastScribbleSignatures = new Map<string, string>();
   const knownGameTargets = new Map<string, { peerIds?: [string, string]; roomId?: string }>();
+  let cachedValidRooms: Array<{
+    _id: mongoose.Types.ObjectId;
+    roomType?: string;
+    scribble?: Record<string, unknown> | null;
+  }> = [];
+  let lastRoomsFetchAt = 0;
 
   const touchPresenceLease = async (userId: string, force = false) => {
     const nowMs = Date.now();
@@ -281,39 +285,63 @@ export function attachRealtimeSocket(
               }
 
               const peer = localPeers.get(socketId);
-              const newMessages = await ChatMessage.find({
-                sentAt: { $gte: new Date(lastMessageAt.getTime() - 5_000) },
-                $or: [{ senderId: user.id }, { recipientId: user.id }],
-                expiresAt: { $gt: now }
-              }).select('_id senderId recipientId senderUsername text effect media game replyTo sentAt expiresAt readAt')
-                .sort({ sentAt: 1, _id: 1 }).limit(100).lean();
-              for (const stored of newMessages) {
-                const messageId = stored._id.toString();
-                if (stored.sentAt > lastMessageAt) lastMessageAt = stored.sentAt;
-                if (!peer || rememberDeliveredId(peer, messageId)) {
-                  const hydratedMedia = hydrateMessageMedia(stored.media as StoredMediaMeta | null);
-                  const sanitizedGame = stored.game ? sanitizeGameForClient(stored.game as ChatGameState) : undefined;
-                  if (sanitizedGame) lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
-                  send(socket, { type: 'chat:message', message: {
-                    id: messageId, senderId: stored.senderId.toString(), senderUsername: stored.senderUsername,
-                    recipientId: stored.recipientId.toString(), text: stored.text || '',
-                    ...(stored.effect ? { effect: stored.effect } : {}),
-                    ...(hydratedMedia ? { media: hydratedMedia } : {}),
-                    ...(sanitizedGame ? { game: sanitizedGame } : {}),
-                    replyTo: sanitizeReplyTo(stored.replyTo), sentAt: stored.sentAt.toISOString(),
-                    ...(stored.expiresAt ? { expiresAt: stored.expiresAt.toISOString() } : {})
-                  } });
+              if (runSlowChecks) {
+                const newMessages = await ChatMessage.find({
+                  sentAt: { $gte: new Date(lastMessageAt.getTime() - 5_000) },
+                  $or: [{ senderId: user.id }, { recipientId: user.id }],
+                  expiresAt: { $gt: now }
+                }).select('_id senderId recipientId senderUsername text effect media game replyTo sentAt expiresAt readAt')
+                  .sort({ sentAt: 1, _id: 1 }).limit(100).lean();
+                const unreadSenderIds = new Map<string, mongoose.Types.ObjectId>();
+                for (const stored of newMessages) {
+                  const messageId = stored._id.toString();
+                  if (stored.sentAt > lastMessageAt) lastMessageAt = stored.sentAt;
+                  if (!peer || rememberDeliveredId(peer, messageId)) {
+                    const hydratedMedia = hydrateMessageMedia(stored.media as StoredMediaMeta | null);
+                    const sanitizedGame = stored.game ? sanitizeGameForClient(stored.game as ChatGameState) : undefined;
+                    if (sanitizedGame) lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
+                    send(socket, { type: 'chat:message', message: {
+                      id: messageId, senderId: stored.senderId.toString(), senderUsername: stored.senderUsername,
+                      recipientId: stored.recipientId.toString(), text: stored.text || '',
+                      ...(stored.effect ? { effect: stored.effect } : {}),
+                      ...(hydratedMedia ? { media: hydratedMedia } : {}),
+                      ...(sanitizedGame ? { game: sanitizedGame } : {}),
+                      replyTo: sanitizeReplyTo(stored.replyTo), sentAt: stored.sentAt.toISOString(),
+                      ...(stored.expiresAt ? { expiresAt: stored.expiresAt.toISOString() } : {})
+                    } });
+                  }
+                  if (stored.recipientId.toString() === user.id && stored.readAt == null) {
+                    unreadSenderIds.set(stored.senderId.toString(), stored.senderId as mongoose.Types.ObjectId);
+                  }
                 }
-                if (stored.recipientId.toString() === user.id && stored.readAt == null) {
-                  const unreadCount = await ChatMessage.countDocuments({ senderId: stored.senderId, recipientId: user.id, readAt: null, expiresAt: { $gt: now } });
-                  send(socket, { type: 'chat:unread', userId: stored.senderId.toString(), unreadCount });
+                if (unreadSenderIds.size > 0) {
+                  const counts = await ChatMessage.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
+                    {
+                      $match: {
+                        recipientId: new mongoose.Types.ObjectId(user.id),
+                        senderId: { $in: Array.from(unreadSenderIds.values()) },
+                        readAt: null,
+                        expiresAt: { $gt: now },
+                      },
+                    },
+                    { $group: { _id: '$senderId', count: { $sum: 1 } } },
+                  ]);
+                  for (const row of counts) {
+                    send(socket, { type: 'chat:unread', userId: row._id.toString(), unreadCount: row.count });
+                  }
                 }
               }
-              const memberRooms = await ChatRoom.find({ members: user.id, deletedAt: null })
-                .select('_id members isStaff roomType passwordHash passwordUpdatedAt passwordPasses scribble')
-                .lean();
+
               const activeUserId = user.id;
-              const validRooms = memberRooms.filter(room => hasValidRoomPass(room, activeUserId));
+              const nowMs = now.getTime();
+              if (nowMs - lastRoomsFetchAt >= ROOM_MEMBERSHIP_CACHE_MS || lastRoomsFetchAt === 0) {
+                const memberRooms = await ChatRoom.find({ members: user.id, deletedAt: null })
+                  .select('_id members isStaff roomType passwordHash passwordUpdatedAt passwordPasses scribble')
+                  .lean();
+                cachedValidRooms = memberRooms.filter(room => hasValidRoomPass(room, activeUserId));
+                lastRoomsFetchAt = nowMs;
+              }
+              const validRooms = cachedValidRooms;
               const joinedRooms = validRooms.map(room => room._id);
               if (peer) {
                 peer.joinedRooms = new Set(joinedRooms.map(id => id.toString()));
@@ -331,7 +359,7 @@ export function attachRealtimeSocket(
                   send(socket, { type: 'room:scribble:status', roomId: rid, status: scribblePublic.status });
                 }
               }
-              const newRoomMessages = joinedRooms.length ? await ChatRoomMessage.find({
+              const newRoomMessages = runSlowChecks && joinedRooms.length ? await ChatRoomMessage.find({
                 sentAt: { $gte: new Date(Math.max(lastRoomMessageAt.getTime() - 5_000, now.getTime() - 24 * 60 * 60 * 1000)) },
                 roomId: { $in: joinedRooms }, expiresAt: { $gt: now }
               }).select('_id roomId senderId senderUsername anonymous text media game replyTo sentAt expiresAt')
@@ -359,96 +387,98 @@ export function attachRealtimeSocket(
               }
 
               // Sync active/recent game move updates across workers or serverless instances
-              const [dmGames, roomGames] = await Promise.all([
-                ChatMessage.find({
-                  $or: [{ senderId: user.id }, { recipientId: user.id }],
-                  game: { $ne: null },
-                  expiresAt: { $gt: now },
-                })
-                  .sort({ sentAt: -1 })
-                  .limit(20)
-                  .lean(),
-                joinedRooms.length
-                  ? ChatRoomMessage.find({
-                      roomId: { $in: joinedRooms },
-                      game: { $ne: null },
-                      expiresAt: { $gt: now },
-                    })
-                      .sort({ sentAt: -1 })
-                      .limit(20)
-                      .lean()
-                  : Promise.resolve([]),
-              ]);
+              if (runSlowChecks || knownGameTargets.size > 0) {
+                const [dmGames, roomGames] = await Promise.all([
+                  ChatMessage.find({
+                    $or: [{ senderId: user.id }, { recipientId: user.id }],
+                    game: { $ne: null },
+                    expiresAt: { $gt: now },
+                  })
+                    .sort({ sentAt: -1 })
+                    .limit(20)
+                    .lean(),
+                  joinedRooms.length
+                    ? ChatRoomMessage.find({
+                        roomId: { $in: joinedRooms },
+                        game: { $ne: null },
+                        expiresAt: { $gt: now },
+                      })
+                        .sort({ sentAt: -1 })
+                        .limit(20)
+                        .lean()
+                    : Promise.resolve([]),
+                ]);
 
-              const activeDmGameIds = new Set<string>();
-              for (const g of dmGames) {
-                const gid = g._id.toString();
-                activeDmGameIds.add(gid);
-                knownGameTargets.set(gid, { peerIds: [g.senderId.toString(), g.recipientId.toString()] });
-                const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
-                if (!sanitizedGame) continue;
-                const sig = JSON.stringify(sanitizedGame);
-                const prevSig = lastGameSignatures.get(gid);
-                lastGameSignatures.set(gid, sig);
-                if (prevSig !== undefined && prevSig !== sig) {
-                  const hydratedMedia = hydrateMessageMedia(g.media as StoredMediaMeta | null);
-                  send(socket, {
-                    type: 'chat:message:updated',
-                    message: {
-                      id: gid,
-                      senderId: g.senderId.toString(),
-                      recipientId: g.recipientId.toString(),
-                      senderUsername: g.senderUsername,
-                      text: g.text || '',
-                      ...(hydratedMedia ? { media: hydratedMedia } : {}),
-                      game: sanitizedGame,
-                      replyTo: sanitizeReplyTo(g.replyTo),
-                      sentAt: g.sentAt.toISOString(),
-                    },
-                  });
+                const activeDmGameIds = new Set<string>();
+                for (const g of dmGames) {
+                  const gid = g._id.toString();
+                  activeDmGameIds.add(gid);
+                  knownGameTargets.set(gid, { peerIds: [g.senderId.toString(), g.recipientId.toString()] });
+                  const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
+                  if (!sanitizedGame) continue;
+                  const sig = JSON.stringify(sanitizedGame);
+                  const prevSig = lastGameSignatures.get(gid);
+                  lastGameSignatures.set(gid, sig);
+                  if (prevSig !== undefined && prevSig !== sig) {
+                    const hydratedMedia = hydrateMessageMedia(g.media as StoredMediaMeta | null);
+                    send(socket, {
+                      type: 'chat:message:updated',
+                      message: {
+                        id: gid,
+                        senderId: g.senderId.toString(),
+                        recipientId: g.recipientId.toString(),
+                        senderUsername: g.senderUsername,
+                        text: g.text || '',
+                        ...(hydratedMedia ? { media: hydratedMedia } : {}),
+                        game: sanitizedGame,
+                        replyTo: sanitizeReplyTo(g.replyTo),
+                        sentAt: g.sentAt.toISOString(),
+                      },
+                    });
+                  }
                 }
-              }
 
-              const activeRoomGameIds = new Set<string>();
-              for (const g of roomGames) {
-                const gid = g._id.toString();
-                activeRoomGameIds.add(gid);
-                knownGameTargets.set(gid, { roomId: g.roomId.toString() });
-                const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
-                if (!sanitizedGame) continue;
-                const sig = JSON.stringify(sanitizedGame);
-                const prevSig = lastGameSignatures.get(gid);
-                lastGameSignatures.set(gid, sig);
-                if (prevSig !== undefined && prevSig !== sig) {
-                  const hydratedMedia = hydrateMessageMedia(g.media as StoredMediaMeta | null);
-                  send(socket, {
-                    type: 'room:message:updated',
-                    roomId: g.roomId.toString(),
-                    message: {
-                      id: gid,
-                      senderId: g.senderId.toString(),
-                      senderUsername: g.senderUsername,
-                      text: g.text || '',
-                      ...(hydratedMedia ? { media: hydratedMedia } : {}),
-                      game: sanitizedGame,
-                      replyTo: sanitizeReplyTo(g.replyTo),
-                      sentAt: g.sentAt.toISOString(),
+                const activeRoomGameIds = new Set<string>();
+                for (const g of roomGames) {
+                  const gid = g._id.toString();
+                  activeRoomGameIds.add(gid);
+                  knownGameTargets.set(gid, { roomId: g.roomId.toString() });
+                  const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
+                  if (!sanitizedGame) continue;
+                  const sig = JSON.stringify(sanitizedGame);
+                  const prevSig = lastGameSignatures.get(gid);
+                  lastGameSignatures.set(gid, sig);
+                  if (prevSig !== undefined && prevSig !== sig) {
+                    const hydratedMedia = hydrateMessageMedia(g.media as StoredMediaMeta | null);
+                    send(socket, {
+                      type: 'room:message:updated',
                       roomId: g.roomId.toString(),
-                    },
-                  });
+                      message: {
+                        id: gid,
+                        senderId: g.senderId.toString(),
+                        senderUsername: g.senderUsername,
+                        text: g.text || '',
+                        ...(hydratedMedia ? { media: hydratedMedia } : {}),
+                        game: sanitizedGame,
+                        replyTo: sanitizeReplyTo(g.replyTo),
+                        sentAt: g.sentAt.toISOString(),
+                        roomId: g.roomId.toString(),
+                      },
+                    });
+                  }
                 }
-              }
 
-              // Emit live deletions if a previously seen game was deleted or auto-expired
-              for (const [gid, target] of knownGameTargets.entries()) {
-                if (target.peerIds && !activeDmGameIds.has(gid)) {
-                  knownGameTargets.delete(gid);
-                  lastGameSignatures.delete(gid);
-                  send(socket, { type: 'chat:message:deleted', messageId: gid, peerIds: target.peerIds });
-                } else if (target.roomId && !activeRoomGameIds.has(gid)) {
-                  knownGameTargets.delete(gid);
-                  lastGameSignatures.delete(gid);
-                  send(socket, { type: 'room:message:deleted', roomId: target.roomId, messageId: gid });
+                // Emit live deletions if a previously seen game was deleted or auto-expired
+                for (const [gid, target] of knownGameTargets.entries()) {
+                  if (target.peerIds && !activeDmGameIds.has(gid)) {
+                    knownGameTargets.delete(gid);
+                    lastGameSignatures.delete(gid);
+                    send(socket, { type: 'chat:message:deleted', messageId: gid, peerIds: target.peerIds });
+                  } else if (target.roomId && !activeRoomGameIds.has(gid)) {
+                    knownGameTargets.delete(gid);
+                    lastGameSignatures.delete(gid);
+                    send(socket, { type: 'room:message:deleted', roomId: target.roomId, messageId: gid });
+                  }
                 }
               }
               if (runSlowChecks) {
@@ -471,28 +501,6 @@ export function attachRealtimeSocket(
                       },
                     });
                   }
-                }
-
-                const latestTheme = await SiteTheme.findOne({ key: 'global' })
-                  .select('chatBgLight chatBgDark sidebarWeather version updatedAt')
-                  .lean();
-                const nextThemeVersion = typeof latestTheme?.version === 'number' ? latestTheme.version : 1;
-                if (lastThemeVersion === null) {
-                  lastThemeVersion = nextThemeVersion;
-                } else if (nextThemeVersion !== lastThemeVersion) {
-                  lastThemeVersion = nextThemeVersion;
-                  send(socket, {
-                    type: 'theme:updated',
-                    theme: {
-                      chatBgLight: typeof latestTheme?.chatBgLight === 'string' ? latestTheme.chatBgLight : '',
-                      chatBgDark: typeof latestTheme?.chatBgDark === 'string' ? latestTheme.chatBgDark : '',
-                      sidebarWeather: isValidSidebarWeatherPreset(latestTheme?.sidebarWeather)
-                        ? latestTheme.sidebarWeather
-                        : 'none',
-                      version: nextThemeVersion,
-                      updatedAt: latestTheme?.updatedAt ? new Date(latestTheme.updatedAt).toISOString() : '',
-                    },
-                  });
                 }
               }
             } catch (error) {

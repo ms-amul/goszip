@@ -36,7 +36,7 @@ interface ChatMessageRecord {
   expiresAt?: Date;
 }
 
-async function getConversationAccess(request: NextRequest, peerId: string) {
+async function getConversationAccess(request: NextRequest, peerId: string, skipPeerLookup = false) {
   const currentUser = await getRequestUser(request);
   if (!currentUser) return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   if (!mongoose.isValidObjectId(peerId) || currentUser._id.toString() === peerId) {
@@ -44,6 +44,9 @@ async function getConversationAccess(request: NextRequest, peerId: string) {
   }
 
   await connectDB();
+  if (skipPeerLookup) {
+    return { currentUser, peerIdObject: new mongoose.Types.ObjectId(peerId) };
+  }
   const peer = await User.findById(peerId).select('_id status username').lean();
   if (!peer) return { response: NextResponse.json({ error: 'User not found.' }, { status: 404 }) };
   return { currentUser, peer };
@@ -52,7 +55,7 @@ async function getConversationAccess(request: NextRequest, peerId: string) {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   try {
     const { userId } = await params;
-    const access = await getConversationAccess(request, userId);
+    const access = await getConversationAccess(request, userId, true);
     if (access.response) return access.response;
 
     const { searchParams } = new URL(request.url);
@@ -65,7 +68,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const afterObjectId = afterIdParam && mongoose.isValidObjectId(afterIdParam) ? new mongoose.Types.ObjectId(afterIdParam) : null;
 
     const currentId = access.currentUser!._id;
-    const peerId = access.peer!._id;
+    const peerId = access.peerIdObject!;
     const now = new Date();
     const baseQuery = {
       $or: [{ expiresAt: { $gt: now } }, { expiresAt: { $exists: false } }],
@@ -385,7 +388,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (access.response) return access.response;
 
     const currentId = access.currentUser!._id;
-    const peerId = access.peer!._id;
+    const peerId = access.peerIdObject!;
     const messageId = new URL(request.url).searchParams.get('messageId');
 
     if (messageId) {

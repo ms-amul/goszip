@@ -111,7 +111,7 @@ async function start() {
           clearInterval(pingTimer);
         });
         attachRealtimeSocket(ws as unknown as RealtimeSocketConnection, network, {
-          pollIntervalMs: 2500,
+          pollIntervalMs: 12_000,
         });
       });
       return;

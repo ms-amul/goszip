@@ -305,8 +305,9 @@ export default function LiveStudioClient({
 
     void syncUsersAndPresence(true);
     const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       void syncUsersAndPresence(false);
-    }, 45000);
+    }, 120000);
 
     return () => {
       active = false;
@@ -473,9 +474,11 @@ export default function LiveStudioClient({
     };
 
     const scheduleLoop = async () => {
-      await pollOnce();
+      if (document.visibilityState !== 'hidden') {
+        await pollOnce();
+      }
       if (!active) return;
-      const delay = socketRef.current?.readyState === WebSocket.OPEN ? 2000 : 500;
+      const delay = socketRef.current?.readyState === WebSocket.OPEN ? 12000 : 2500;
       pollTimer = window.setTimeout(() => void scheduleLoop(), delay);
     };
     void scheduleLoop();

@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     ]);
 
     const prevSig = prevRoomCounts.map(c => `${c.roomId}:${c.onlineCount}`).join(',');
-    const snapshot = await getCachedPresenceSnapshot(true);
+    const snapshot = await getCachedPresenceSnapshot();
     const roomOnlineCounts = roomCountsForUser(snapshot, userId);
     const nextSig = roomOnlineCounts.map(c => `${c.roomId}:${c.onlineCount}`).join(',');
 
