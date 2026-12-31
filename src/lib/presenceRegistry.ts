@@ -206,6 +206,10 @@ export class InMemoryPresenceStore implements PresenceStore {
     return this.users.get(userId)?.sockets.size ?? 0;
   }
 
+  hasActiveSockets(): boolean {
+    return this.socketToUser.size > 0;
+  }
+
   getRoomOnlineCounts(rooms: Array<{ id: string; memberIds: string[] }>): Map<string, number> {
     const counts = new Map<string, number>();
     const activeRoomUsers = new Map<string, Set<string>>();

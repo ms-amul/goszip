@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
     const isAdmin = hasAdminAccess(current);
     await Promise.all([
       ensureLoungeMembership(userId.toString()),
-      ensureStaffRoomMembership(userId.toString(), isAdmin),
+      ...(isAdmin ? [ensureStaffRoomMembership(userId.toString(), true)] : []),
     ]);
     const rooms = await ChatRoom.find({
       deletedAt: null,

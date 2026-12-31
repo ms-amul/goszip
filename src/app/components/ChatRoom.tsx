@@ -305,6 +305,17 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
   const [messageError, setMessageError] = useState('');
   const socketRef = useRef<WebSocket | null>(null);
   const socketStatusRef = useRef<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('connecting');
+  const pendingSocketNotifyRef = useRef<string[]>([]);
+  const emitSocketNotify = useCallback((payload: Record<string, unknown>) => {
+    const serialized = JSON.stringify(payload);
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(serialized);
+      return;
+    }
+    const queue = pendingSocketNotifyRef.current;
+    if (queue.length >= 20) queue.shift();
+    queue.push(serialized);
+  }, []);
   const selectedIdRef = useRef<string | null>(null);
   const activeRoomIdRef = useRef<string | null>(null);
   const contactsRef = useRef<Contact[]>([]);
@@ -355,7 +366,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/theme', { cache: 'no-store' })
+    void fetch('/api/theme', { cache: 'no-cache' })
       .then(async res => {
         if (!active || !res.ok) return;
         const data = (await res.json()) as { theme?: SiteThemeConfig };
@@ -1288,7 +1299,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     let active = true;
 
     const timer = window.setInterval(() => {
-      if (!active || document.visibilityState === 'hidden') return;
+      if (!active || document.visibilityState === 'hidden' || socketStatusRef.current === 'connected') return;
       void fetch(
         `/api/live/signal?roomId=${encodeURIComponent(dmRoomId)}&socketId=${encodeURIComponent(dmYtClientIdRef.current)}&since=${encodeURIComponent(dmYtSinceRef.current)}`,
         { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } }
@@ -1311,7 +1322,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           }
         )
         .catch(() => {});
-    }, socketStatusRef.current === 'connected' ? 5000 : 2500);
+    }, 6000);
 
     return () => {
       active = false;
@@ -1484,7 +1495,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     if (!user || !token) return;
     let cancelled = false;
     let disposeRealtime: () => void = () => {};
-    let syncingUsers = false;
+    let syncingUsersPromise: Promise<void> | null = null;
+    let lastUsersSyncAt = 0;
 
     const applyUsersRoster = (usersList: Array<Omit<Contact, 'unreadCount' | 'lastMessage' | 'lastMessageAt'>>) => {
       syncPfpRegistry(usersList);
@@ -1505,21 +1517,27 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       });
     };
 
-    const syncUsersList = async () => {
-      if (syncingUsers || cancelled) return;
-      syncingUsers = true;
-      try {
-        const response = await fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } });
-        if (!response.ok) return;
-        const data = await response.json();
-        if (!cancelled && data.success && Array.isArray(data.users)) {
-          applyUsersRoster(data.users);
+    const syncUsersList = async (force = false) => {
+      if (cancelled) return;
+      if (syncingUsersPromise) return syncingUsersPromise;
+      const nowMs = Date.now();
+      if (!force && nowMs - lastUsersSyncAt < 15_000) return;
+      syncingUsersPromise = (async () => {
+        try {
+          const response = await fetch('/api/chat/users', { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok) return;
+          const data = await response.json();
+          if (!cancelled && data.success && Array.isArray(data.users)) {
+            lastUsersSyncAt = Date.now();
+            applyUsersRoster(data.users);
+          }
+        } catch {
+          // Socket roster sync or next refresh will recover.
+        } finally {
+          syncingUsersPromise = null;
         }
-      } catch {
-        // Socket roster sync or next refresh will recover.
-      } finally {
-        syncingUsers = false;
-      }
+      })();
+      return syncingUsersPromise;
     };
 
     const syncRoomsList = async () => {
@@ -1744,7 +1762,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         const roomId = activeRoomIdRef.current;
         if (peerId) {
           const cachedPeerMsgs = messagesRef.current[peerId] || [];
-          const lastConfirmed = [...cachedPeerMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
+          const hasUnfinishedGame = cachedPeerMsgs.some(m => m.game && !isGameFinished(m.game));
+          const lastConfirmed = hasUnfinishedGame
+            ? undefined
+            : [...cachedPeerMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
           const dmUrl = lastConfirmed
             ? `/api/chat/conversations/${peerId}?afterId=${encodeURIComponent(lastConfirmed.id)}`
             : `/api/chat/conversations/${peerId}`;
@@ -1775,7 +1796,10 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         }
         if (roomId) {
           const cachedRoomMsgs = roomMessagesRef.current[roomId] || [];
-          const lastConfirmedRoom = [...cachedRoomMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
+          const hasUnfinishedRoomGame = cachedRoomMsgs.some(m => m.game && !isGameFinished(m.game));
+          const lastConfirmedRoom = hasUnfinishedRoomGame
+            ? undefined
+            : [...cachedRoomMsgs].reverse().find(m => !m.pending && /^[a-f0-9]{24}$/i.test(m.id));
           const roomUrl = lastConfirmedRoom
             ? `/api/chat/rooms/${roomId}/messages?afterId=${encodeURIComponent(lastConfirmedRoom.id)}`
             : `/api/chat/rooms/${roomId}/messages`;
@@ -1876,6 +1900,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     };
 
     let reconnectDelay = 1000;
+    let consecutiveHandshakeFailures = 0;
+    let socketAuthedForCurrentAttempt = false;
     let reconnectTimer: number | undefined;
     let heartbeatTimer: number | undefined;
     const fallbackEndpoint = () => {
@@ -1927,6 +1953,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         return;
       }
       setSocketStatus('connecting');
+      socketAuthedForCurrentAttempt = false;
       const socket = new WebSocket(endpoint);
       socketRef.current = socket;
       socket.onopen = () => {
@@ -1936,6 +1963,8 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         try {
           const message = JSON.parse(String(event.data));
           if (message.type === 'auth:ok') {
+            socketAuthedForCurrentAttempt = true;
+            consecutiveHandshakeFailures = 0;
             setSocketStatus('connected');
             setSocketIssue('');
             reconnectDelay = 1000;
@@ -1943,6 +1972,12 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               socket.send(JSON.stringify({ type: 'room:join', roomId: activeRoomIdRef.current }));
             }
             socket.send(JSON.stringify({ type: 'chat:active', userId: selectedIdRef.current || '' }));
+            if (pendingSocketNotifyRef.current.length > 0 && socket.readyState === WebSocket.OPEN) {
+              const queued = pendingSocketNotifyRef.current.splice(0);
+              for (const item of queued) {
+                socket.send(item);
+              }
+            }
             socket.send(JSON.stringify({ type: 'time:ping', clientSentAt: Date.now() }));
             window.setTimeout(() => {
               if (socket.readyState === WebSocket.OPEN) {
@@ -1958,7 +1993,9 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
             void syncRoomsList();
             if (heartbeatTimer) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
-              if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'heartbeat' }));
+              if (document.visibilityState === 'visible' && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'heartbeat' }));
+              }
             }, 30000);
           } else if (message.type === 'time:pong' && typeof message.serverNow === 'number') {
             recordServerTime(message.serverNow, typeof message.clientSentAt === 'number' ? message.clientSentAt : undefined);
@@ -2133,10 +2170,6 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           } else if (message.type === 'rooms:cleared') {
             setRoomMessages({});
             setRoomNotifications({});
-          } else if (message.type === 'theme:updated' && message.theme && typeof message.theme === 'object') {
-            const incoming = message.theme as SiteThemeConfig;
-            setSiteTheme(incoming);
-            writeCachedSiteTheme(incoming);
           } else if (message.type === 'chat:unread') {
             handleUnread(message);
           } else if (message.type === 'chat:radio' && typeof message.fromUserId === 'string' && message.state) {
@@ -2242,6 +2275,13 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             return;
           }
+          if (!socketAuthedForCurrentAttempt) {
+            consecutiveHandshakeFailures += 1;
+            if (consecutiveHandshakeFailures >= 5) {
+              setSocketIssue('Realtime connection paused after repeated handshake failures. Resume or reload to retry.');
+              return;
+            }
+          }
           const delay = reconnectDelay + Math.random() * 600;
           reconnectDelay = Math.min(reconnectDelay * 2, 30000);
           reconnectTimer = window.setTimeout(connect, delay);
@@ -2256,6 +2296,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (nowMs - lastResumeSyncAt < 5000) return;
       lastResumeSyncAt = nowMs;
       reconnectDelay = 1000;
+      consecutiveHandshakeFailures = 0;
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = undefined;
@@ -2285,7 +2326,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (document.visibilityState === 'hidden' || socketStatusRef.current === 'connected') return;
       void syncActiveThread();
       void syncRoomsList();
-    }, 8000);
+    }, 20000);
 
     let keepaliveWorker: Worker | null = null;
     let workerBlobUrl = '';
@@ -2294,14 +2335,14 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       keepaliveWorker = new Worker(workerBlobUrl);
       let workerTick = 0;
       keepaliveWorker.onmessage = () => {
-        if (cancelled) return;
+        if (cancelled || document.visibilityState === 'hidden') return;
         workerTick += 1;
         const activeSocket = socketRef.current;
         if (activeSocket?.readyState === WebSocket.OPEN) {
           if (workerTick % 4 === 0) {
             activeSocket.send(JSON.stringify({ type: 'heartbeat' }));
           }
-        } else {
+        } else if (consecutiveHandshakeFailures < 5) {
           connect();
           if (workerTick % 5 === 0) void refreshPresence();
         }
@@ -2460,29 +2501,34 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
     const currentRoomId = selectedId ? '' : activeRoomId;
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'chat:active', userId: selectedId || '' }));
+      return;
     }
-    void fetch('/api/chat/presence', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId: presenceClientIdRef.current,
-        activeRoomId: currentRoomId,
-        activeConversationId: selectedId || '',
-      }),
-    })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data && Array.isArray(data.roomOnlineCounts)) {
-          const counts = new Map(
-            (data.roomOnlineCounts as Array<{ roomId: string; onlineCount: number }>).map(item => [
-              item.roomId,
-              item.onlineCount,
-            ])
-          );
-          setRooms(current => current.map(room => ({ ...room, onlineCount: counts.get(room.id) ?? 0 })));
-        }
+    const timer = window.setTimeout(() => {
+      if (!presenceClientIdRef.current) return;
+      void fetch('/api/chat/presence', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: presenceClientIdRef.current,
+          activeRoomId: currentRoomId,
+          activeConversationId: selectedId || '',
+        }),
       })
-      .catch(() => undefined);
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data && Array.isArray(data.roomOnlineCounts)) {
+            const counts = new Map(
+              (data.roomOnlineCounts as Array<{ roomId: string; onlineCount: number }>).map(item => [
+                item.roomId,
+                item.onlineCount,
+              ])
+            );
+            setRooms(current => current.map(room => ({ ...room, onlineCount: counts.get(room.id) ?? 0 })));
+          }
+        })
+        .catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [activeRoomId, selectedId, token]);
 
   useEffect(() => {
@@ -3152,9 +3198,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!response.ok || !data.success) throw new Error(data.error || 'Unable to send screen effect.');
       const savedMessage = data.message as ChatMessage;
       seenMessageIdsRef.current.add(savedMessage.id);
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({ type: 'chat:notify', messageId: savedMessage.id }));
-      }
+      emitSocketNotify({ type: 'chat:notify', messageId: savedMessage.id });
       playedEffectIdsRef.current.add(savedMessage.id);
       persistPlayedEffects(user.id, playedEffectIdsRef.current);
       showScreenEffect(savedMessage.effect || emoji);
@@ -3580,15 +3624,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       if (!response.ok || !data.success) throw new Error(data.error || 'Message could not be sent.');
       const savedMessage = data.message as ChatMessage;
       seenMessageIdsRef.current.add(savedMessage.id);
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(
-          JSON.stringify(
-            targetContact
-              ? { type: 'chat:notify', messageId: savedMessage.id }
-              : { type: 'room:notify', roomId: targetRoom!.id, messageId: savedMessage.id }
-          )
-        );
-      }
+      emitSocketNotify(
+        targetContact
+          ? { type: 'chat:notify', messageId: savedMessage.id }
+          : { type: 'room:notify', roomId: targetRoom!.id, messageId: savedMessage.id }
+      );
       if (targetContact) {
         setMessages(current => {
           const existing = (current[targetContact.id] || []).filter(message => message.id !== tempId && message.id !== savedMessage.id);
@@ -3764,15 +3804,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
           return;
         }
         const updated = data.message as ChatMessage;
-        if (socketRef.current?.readyState === WebSocket.OPEN) {
-          socketRef.current.send(
-            JSON.stringify(
-              scope === 'dm'
-                ? { type: 'chat:notify', messageId: updated.id, updated: true }
-                : { type: 'room:notify', roomId: roomId!, messageId: updated.id, updated: true }
-            )
-          );
-        }
+        emitSocketNotify(
+          scope === 'dm'
+            ? { type: 'chat:notify', messageId: updated.id, updated: true }
+            : { type: 'room:notify', roomId: roomId!, messageId: updated.id, updated: true }
+        );
         if (scope === 'dm' && peerId) {
           setMessages(current => ({
             ...current,
@@ -3789,7 +3825,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
         setMessageError('Unable to update game.');
       }
     },
-    [selectedContact, selectedRoom, token, user]
+    [emitSocketNotify, selectedContact, selectedRoom, token, user]
   );
 
   const autoDeleteGameMessage = useCallback(
@@ -3847,15 +3883,11 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
       }
       const savedMessage = data.message as ChatMessage;
       seenMessageIdsRef.current.add(savedMessage.id);
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(
-          JSON.stringify(
-            targetContact
-              ? { type: 'chat:notify', messageId: savedMessage.id }
-              : { type: 'room:notify', roomId: targetRoom!.id, messageId: savedMessage.id }
-          )
-        );
-      }
+      emitSocketNotify(
+        targetContact
+          ? { type: 'chat:notify', messageId: savedMessage.id }
+          : { type: 'room:notify', roomId: targetRoom!.id, messageId: savedMessage.id }
+      );
       if (targetContact) {
         setMessages(current => {
           const existing = current[targetContact.id] || [];

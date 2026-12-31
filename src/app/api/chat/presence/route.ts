@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     ]);
 
     const prevSig = prevRoomCounts.map(c => `${c.roomId}:${c.onlineCount}`).join(',');
-    const snapshot = await getCachedPresenceSnapshot(true);
+    const snapshot = await getCachedPresenceSnapshot();
     const roomOnlineCounts = roomCountsForUser(snapshot, userId);
     const nextSig = roomOnlineCounts.map(c => `${c.roomId}:${c.onlineCount}`).join(',');
 
@@ -67,11 +67,13 @@ export async function POST(request: NextRequest) {
         if (wasOffline && peer.userId !== userId) {
           sendSocketEvent(peer.socket, { type: 'presence:update', userId, online: true });
         }
-        sendSocketEvent(peer.socket, {
-          type: 'presence:list',
-          userIds: snapshot.userIds,
-          roomOnlineCounts: roomCountsForUser(snapshot, peer.userId),
-        });
+        if (prevSig !== nextSig) {
+          sendSocketEvent(peer.socket, {
+            type: 'presence:list',
+            userIds: snapshot.userIds,
+            roomOnlineCounts: roomCountsForUser(snapshot, peer.userId),
+          });
+        }
       }
     }
 
