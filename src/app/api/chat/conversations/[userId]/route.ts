@@ -88,13 +88,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         _id: { $gt: afterObjectId },
       })
         .sort({ sentAt: 1, _id: 1 })
-        .limit(limit)
+        .limit(limit + 1)
         .lean()) as unknown as ChatMessageRecord[];
+      const hasMore = missedRows.length > limit;
+      const pageMissed = hasMore ? missedRows.slice(0, limit) : missedRows;
       return NextResponse.json({
         success: true,
-        hasMore: false,
+        hasMore,
         nextCursor: null,
-        messages: missedRows.map(message => ({
+        messages: pageMissed.map(message => ({
           id: message._id.toString(),
           senderId: message.senderId.toString(),
           recipientId: message.recipientId.toString(),

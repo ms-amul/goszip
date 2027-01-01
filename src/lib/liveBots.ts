@@ -89,6 +89,62 @@ async function isChatOpenWithRecipient(botUserId: string, recipientId: string) {
   }));
 }
 
+const BOT_ELIGIBILITY_CACHE_TTL_MS = 30_000;
+const globalBotEligibilityCache = globalThis as typeof globalThis & {
+  __goszipBotEligibilityCache?: Map<
+    string,
+    {
+      eligible: boolean;
+      gender?: string;
+      botConfig: {
+        autoReplyEnabled?: boolean;
+        availability?: string;
+        onlineUntil?: Date | string | null;
+        dailyStart?: string;
+        dailyEnd?: string;
+        timezone?: string;
+      } | null;
+      cachedAt: number;
+    }
+  >;
+};
+
+async function getBotAutoReplyMeta(botUserId: string) {
+  const cache = (globalBotEligibilityCache.__goszipBotEligibilityCache ??= new Map());
+  const now = Date.now();
+  const cached = cache.get(botUserId);
+  if (cached && now - cached.cachedAt < BOT_ELIGIBILITY_CACHE_TTL_MS) {
+    return cached;
+  }
+
+  const [botConfig, account] = await Promise.all([
+    LiveBot.findOne({ userId: botUserId })
+      .select('autoReplyEnabled availability onlineUntil dailyStart dailyEnd timezone')
+      .lean(),
+    User.findById(botUserId).select('role badges autoReplyEnabled gender').lean(),
+  ]);
+
+  const entry = {
+    eligible: Boolean(canUseAutoReply(account) && account?.autoReplyEnabled),
+    gender: (account as { gender?: string } | null)?.gender,
+    botConfig: botConfig as {
+      autoReplyEnabled?: boolean;
+      availability?: string;
+      onlineUntil?: Date | string | null;
+      dailyStart?: string;
+      dailyEnd?: string;
+      timezone?: string;
+    } | null,
+    cachedAt: now,
+  };
+  if (cache.size > 1000) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+  cache.set(botUserId, entry);
+  return entry;
+}
+
 export async function createLiveBotAutoReply({
   botUserId,
   botUsername,
@@ -100,19 +156,15 @@ export async function createLiveBotAutoReply({
   recipientId: string;
   message: string;
 }, engine: LiveBotAutoReplyEngine = generateLiveBotAutoReply) {
-  const botConfig = await LiveBot.findOne({ userId: botUserId })
-    .select('autoReplyEnabled availability onlineUntil dailyStart dailyEnd timezone')
-    .lean();
-  const account = await User.findById(botUserId).select('role badges autoReplyEnabled').lean();
-  if (!canUseAutoReply(account) || !account?.autoReplyEnabled) return null;
-  if (botConfig && (!botConfig.autoReplyEnabled || !isLiveBotOnline(botConfig))) return null;
+  const meta = await getBotAutoReplyMeta(botUserId);
+  if (!meta.eligible) return null;
+  if (meta.botConfig && (!meta.botConfig.autoReplyEnabled || !isLiveBotOnline(meta.botConfig))) return null;
   if (await isChatOpenWithRecipient(botUserId, recipientId)) return null;
 
   const adultIntent = hasAdultReplyIntent(message);
   let text: string | null;
   if (adultIntent) {
-    const botProfile = await User.findById(botUserId).select('gender');
-    if (botProfile?.gender !== 'female') return null;
+    if (meta.gender !== 'female') return null;
     text = engine(message, { allowAdult: true, chatId: `${botUserId}:${recipientId}` });
   } else {
     const consecutiveGreetings = isGreetingOnly(message)

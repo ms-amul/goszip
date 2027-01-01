@@ -68,16 +68,34 @@ function serializeRoom(room: SerializableRoom, userId: string, canManage: boolea
   };
 }
 
+const LOUNGE_MEMBER_CACHE_TTL_MS = 5 * 60_000;
+const globalRoomsCache = globalThis as typeof globalThis & {
+  __goszipLoungeMemberIds?: Map<string, number>;
+};
+
 export async function GET(request: NextRequest) {
   const current = await getRequestUser(request);
   if (!current) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     await connectDB();
     const userId = new mongoose.Types.ObjectId(current._id.toString());
+    const userIdStr = userId.toString();
     const isAdmin = hasAdminAccess(current);
+    const loungeCache = (globalRoomsCache.__goszipLoungeMemberIds ??= new Map());
+    const nowMs = Date.now();
+    const loungeKnown = (loungeCache.get(userIdStr) ?? 0) > nowMs - LOUNGE_MEMBER_CACHE_TTL_MS;
+
     await Promise.all([
-      ensureLoungeMembership(userId.toString()),
-      ...(isAdmin ? [ensureStaffRoomMembership(userId.toString(), true)] : []),
+      loungeKnown
+        ? Promise.resolve()
+        : ensureLoungeMembership(userIdStr).then(() => {
+            if (loungeCache.size > 1000) {
+              const oldest = loungeCache.keys().next().value;
+              if (oldest) loungeCache.delete(oldest);
+            }
+            loungeCache.set(userIdStr, nowMs);
+          }),
+      ...(isAdmin ? [ensureStaffRoomMembership(userIdStr, true)] : []),
     ]);
     const rooms = await ChatRoom.find({
       deletedAt: null,
@@ -85,7 +103,9 @@ export async function GET(request: NextRequest) {
       roomType: { $nin: ['video', 'voice', 'watch'] },
       $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     })
-      .select('+passwordHash')
+      .select(
+        '_id name description visibility icon members passwordHash passwordUpdatedAt passwordPasses isDefault isStaff isAdult roomType scribble.status notificationsEnabled profanityFilterEnabled slowModeSeconds bannerText bannerImageUrl'
+      )
       .sort({ isDefault: -1, isStaff: -1, name: 1 })
       .lean();
     const snapshot = await getCachedPresenceSnapshot();
