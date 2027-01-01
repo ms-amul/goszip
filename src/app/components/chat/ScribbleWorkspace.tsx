@@ -13,6 +13,7 @@ interface ScribbleWorkspaceProps {
   hasOverlayChat: boolean;
   user: ChatroomUser;
   token: string;
+  socketConnected?: boolean;
   incomingEvent?: { roomId: string; event: string; scribble?: ScribblePublicState; strokes?: ScribbleStroke[]; guess?: ScribbleGuess } | null;
   onOpenRoomSettings: (room: ChatRoomInfo) => void;
   notificationBell?: ReactNode;
@@ -27,6 +28,7 @@ export default function ScribbleWorkspace({
   hasOverlayChat,
   user,
   token,
+  socketConnected = false,
   incomingEvent,
   onOpenRoomSettings,
   notificationBell,
@@ -122,14 +124,18 @@ export default function ScribbleWorkspace({
     return () => window.clearTimeout(timer);
   }, [fetchScribbleState, incomingEvent, selectedRoom.id, user.id]);
 
-  // Sync lobby players while waiting, or strokes/guesses while playing for non-drawers
+  // Sync lobby players while waiting, or fallback sync while playing for non-drawers
   useEffect(() => {
     if (scribble?.status === 'playing' && isDrawer) return;
     let active = true;
     let timerId = 0;
     const scheduleNext = () => {
       if (!active) return;
-      const intervalMs = scribble?.status === 'playing' ? 950 : 2500;
+      const intervalMs = socketConnected
+        ? 10_000
+        : scribble?.status === 'playing'
+          ? 1800
+          : 3000;
       timerId = window.setTimeout(async () => {
         if (!active) return;
         if (document.visibilityState === 'visible') {
@@ -143,7 +149,7 @@ export default function ScribbleWorkspace({
       active = false;
       window.clearTimeout(timerId);
     };
-  }, [fetchScribbleState, isDrawer, scribble?.status]);
+  }, [fetchScribbleState, isDrawer, scribble?.status, socketConnected]);
 
   // Auto-open scorecard when game ends
   useEffect(() => {

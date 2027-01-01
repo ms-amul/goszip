@@ -263,13 +263,17 @@ export async function getAdminStorageUsage(): Promise<AdminStorageSummary> {
   const capBytes = resolveStorageCapBytes();
 
   if (isUploadThingConfigured()) {
-    const [utUsage, appUsages] = await Promise.all([getUploadThingUsage(), getAllUploadThingUsages()]);
+    const appUsages = await getAllUploadThingUsages();
+    const appSum = appUsages.reduce((sum, app) => sum + app.appTotalBytes, 0);
+    const totalUsed = appSum || (appUsages.length ? Math.max(...appUsages.map(app => app.totalBytes)) : activeAssetsBytes);
+    const combinedLimit = appUsages.reduce((sum, app) => sum + app.limitBytes, 0);
+    const totalFiles = appUsages.reduce((sum, app) => sum + app.filesUploaded, 0);
     return {
       provider: 'uploadthing',
-      usedBytes: utUsage ? utUsage.totalBytes : activeAssetsBytes,
-      limitBytes: utUsage?.limitBytes || 2 * 1024 * 1024 * 1024,
+      usedBytes: appUsages.length ? totalUsed : activeAssetsBytes,
+      limitBytes: combinedLimit || 2 * 1024 * 1024 * 1024,
       capBytes,
-      filesCount: utUsage ? utUsage.filesUploaded : activeCount,
+      filesCount: appUsages.length ? totalFiles : activeCount,
       roomFilesCount,
       dmFilesCount,
       activeAssetsBytes,

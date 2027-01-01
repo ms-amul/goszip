@@ -4490,6 +4490,7 @@ export default function ChatRoom({ onSessionInvalid }: { onSessionInvalid?: () =
               hasOverlayChat={Boolean(selectedContact)}
               user={user}
               token={token || ''}
+              socketConnected={socketStatus === 'connected'}
               incomingEvent={scribbleEvent}
               onOpenRoomSettings={openRoomSettings}
               notificationBell={!selectedContact ? renderNotificationBell(true) : null}

@@ -942,6 +942,7 @@ export default function LiveStudioClient({
               onEmitEvent={evt => {
                 if (socket && socket.readyState === WebSocket.OPEN) {
                   socket.send(JSON.stringify({ type: 'wb:event', roomId: roomCode, event: evt }));
+                  return;
                 }
                 if (token && wbClientIdRef.current) {
                   void fetch('/api/live/signal', {

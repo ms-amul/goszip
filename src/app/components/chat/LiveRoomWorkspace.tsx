@@ -309,6 +309,7 @@ export default function LiveRoomWorkspace({
     (payload: Record<string, unknown>) => {
       if (socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify(payload));
+        return;
       }
       if (!token || !httpClientIdRef.current) return;
       const type = String(payload.type || '');
@@ -372,6 +373,11 @@ export default function LiveRoomWorkspace({
   useEffect(() => {
     sendWsRef.current = sendWs;
   }, [sendWs]);
+
+  const socketRef = useRef(socket);
+  useEffect(() => {
+    socketRef.current = socket;
+  }, [socket]);
 
   const pushEphemeralBubble = useCallback((bubble: LiveBubbleItem) => {
     setBubbles(current => [...current.slice(-10), bubble]);
@@ -944,24 +950,29 @@ export default function LiveRoomWorkspace({
           })
           .catch(() => {})
           .finally(() => window.clearTimeout(iceTimeout)),
-        fetch('/api/live/signal', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'join',
-            roomId: room.id,
-            socketId: clientId,
-            audio: micOn,
-            video: camOn,
-            screen: screenOn,
-          }),
-        }).catch(() => {}),
+        socketRef.current?.readyState === WebSocket.OPEN
+          ? Promise.resolve()
+          : fetch('/api/live/signal', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'join',
+                roomId: room.id,
+                socketId: clientId,
+                audio: micOn,
+                video: camOn,
+                screen: screenOn,
+              }),
+            }).catch(() => {}),
       ]);
       if (!active) return;
       const schedulePoll = async () => {
-        await pollOnce();
+        if (document.visibilityState !== 'hidden') {
+          await pollOnce();
+        }
         if (!active) return;
-        const delay = socket && socket.readyState === WebSocket.OPEN ? 1400 : 550;
+        const wsOpen = socketRef.current?.readyState === WebSocket.OPEN;
+        const delay = document.visibilityState === 'hidden' ? 15000 : wsOpen ? 12000 : 1200;
         pollTimer = window.setTimeout(() => void schedulePoll(), delay);
       };
       void schedulePoll();

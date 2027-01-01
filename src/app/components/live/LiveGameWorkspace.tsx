@@ -204,6 +204,8 @@ export default function LiveGameWorkspace({
               : { type, roomId: roomCode, payload }
           )
         );
+        queueMicrotask(() => setSignalError(prev => (prev ? false : prev)));
+        return;
       }
       if (!token || !httpClientIdRef.current) return;
       void fetch('/api/live/signal', {
@@ -386,21 +388,23 @@ export default function LiveGameWorkspace({
         pollRequested = true;
         return;
       }
-      pollInFlight = true;
-      await pollOnce();
-      pollInFlight = false;
+      if (document.visibilityState !== 'hidden') {
+        pollInFlight = true;
+        await pollOnce();
+        pollInFlight = false;
+      }
       if (!active) return;
-      const runImmediately = pollRequested;
+      const runImmediately = pollRequested && document.visibilityState !== 'hidden';
       pollRequested = false;
       const pollDelay = runImmediately
         ? 0
-        : socketReadyRef.current
-          ? gameMode === 'space'
-            ? 1500
-            : 2000
-          : gameMode === 'space'
-            ? 350
-            : 800;
+        : document.visibilityState === 'hidden'
+          ? 15000
+          : socketReadyRef.current
+            ? 15000
+            : gameMode === 'space'
+              ? 650
+              : 1400;
       pollTimer = window.setTimeout(() => void scheduleLoop(), pollDelay);
     };
     void scheduleLoop();

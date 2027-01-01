@@ -78,13 +78,15 @@ export async function GET(request: NextRequest, { params }: Context) {
       sentAt: { $gte: cutoff },
     })
       .sort({ sentAt: 1, _id: 1 })
-      .limit(limit)
+      .limit(limit + 1)
       .lean();
+    const hasMore = missed.length > limit;
+    const pageMissed = hasMore ? missed.slice(0, limit) : missed;
     return NextResponse.json({
       success: true,
-      hasMore: false,
+      hasMore,
       nextCursor: null,
-      messages: missed.map(item => {
+      messages: pageMissed.map(item => {
         const hydratedMedia = hydrateMessageMedia(item.media as StoredMediaMeta | null);
         const isAnonymous = Boolean(item.anonymous);
         return {
