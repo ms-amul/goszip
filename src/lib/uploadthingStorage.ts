@@ -116,12 +116,31 @@ export interface UploadThingAppUsage {
   healthy?: boolean;
 }
 
-export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> {
+const UT_USAGE_CACHE_TTL_MS = 15_000;
+const globalUtCache = globalThis as typeof globalThis & {
+  __goszipUtUsageCache?: { value: UploadThingAppUsage[]; cachedAt: number } | null;
+  __goszipUtUsageInflight?: Promise<UploadThingAppUsage[]> | null;
+};
+
+export function invalidateUploadThingUsageCache() {
+  globalUtCache.__goszipUtUsageCache = null;
+}
+
+export async function getAllUploadThingUsages(forceRefresh = false): Promise<UploadThingAppUsage[]> {
   const configs = getUploadThingConfigs();
   if (!configs.length) return [];
 
-  const results = await Promise.all(
-    configs.map(async config => {
+  const now = Date.now();
+  const cached = globalUtCache.__goszipUtUsageCache;
+  if (!forceRefresh && cached && now - cached.cachedAt < UT_USAGE_CACHE_TTL_MS) {
+    return cached.value;
+  }
+  if (!forceRefresh && globalUtCache.__goszipUtUsageInflight) {
+    return globalUtCache.__goszipUtUsageInflight;
+  }
+
+  const pending = Promise.all(
+    configs.map(async (config): Promise<UploadThingAppUsage> => {
       try {
         const usage = await uploadThingApiPost<{
           totalBytes?: number;
@@ -150,9 +169,17 @@ export async function getAllUploadThingUsages(): Promise<UploadThingAppUsage[]> 
         };
       }
     })
-  );
+  )
+    .then(results => {
+      globalUtCache.__goszipUtUsageCache = { value: results, cachedAt: Date.now() };
+      return results;
+    })
+    .finally(() => {
+      globalUtCache.__goszipUtUsageInflight = null;
+    });
 
-  return results;
+  globalUtCache.__goszipUtUsageInflight = pending;
+  return pending;
 }
 
 export async function getUploadThingUsage(): Promise<UploadThingAppUsage | null> {

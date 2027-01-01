@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import type mongoose from 'mongoose';
 import type { NextRequest } from 'next/server';
 import { hasAdminAccess } from '@/lib/badges';
 import { connectDB } from '@/lib/mongodb';
@@ -33,22 +34,67 @@ export function verifyToken(token: string): { userId: string; managedByAdminId?:
   }
 }
 
-export async function getRequestUser(request: NextRequest) {
+export interface AuthenticatedRequestUser {
+  _id: mongoose.Types.ObjectId;
+  username: string;
+  role: string;
+  badges?: string[];
+  isGuest?: boolean;
+  lastActive?: Date | null;
+  createdAt?: Date | null;
+}
+
+const AUTH_USER_CACHE_TTL_MS = 10_000;
+const globalAuthCache = globalThis as typeof globalThis & {
+  __goszipAuthUserCache?: Map<string, { user: AuthenticatedRequestUser; cachedAt: number }>;
+};
+
+export function invalidateAuthUserCache(userId?: string) {
+  const cache = globalAuthCache.__goszipAuthUserCache;
+  if (!cache) return;
+  if (userId) cache.delete(userId);
+  else cache.clear();
+}
+
+export async function getRequestUser(request: NextRequest): Promise<AuthenticatedRequestUser | null> {
   const authorization = request.headers.get('authorization');
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
   const payload = token ? verifyToken(token) : null;
   if (!payload) return null;
-  await connectDB();
-  if (payload.managedByAdminId) {
-    const [admin, managedBot] = await Promise.all([
-      User.findById(payload.managedByAdminId).select('role badges'),
-      LiveBot.exists({ userId: payload.userId }),
-    ]);
-    if (!hasAdminAccess(admin) || !managedBot) return null;
+
+  const cache = (globalAuthCache.__goszipAuthUserCache ??= new Map());
+  const now = Date.now();
+  const cached = !payload.managedByAdminId ? cache.get(payload.userId) : undefined;
+  let user: AuthenticatedRequestUser | null = null;
+
+  if (cached && now - cached.cachedAt < AUTH_USER_CACHE_TTL_MS) {
+    user = cached.user;
+  } else {
+    await connectDB();
+    if (payload.managedByAdminId) {
+      const [admin, managedBot] = await Promise.all([
+        User.findById(payload.managedByAdminId).select('role badges').lean(),
+        LiveBot.exists({ userId: payload.userId }),
+      ]);
+      if (!hasAdminAccess(admin) || !managedBot) return null;
+    }
+    const found = (await User.findById(payload.userId)
+      .select('_id username role badges isGuest lastActive createdAt')
+      .lean()) as AuthenticatedRequestUser | null;
+    if (!found) return null;
+    user = found;
+    if (!payload.managedByAdminId) {
+      if (cache.size > 1000) {
+        const oldest = cache.keys().next().value;
+        if (oldest) cache.delete(oldest);
+      }
+      cache.set(payload.userId, { user: found, cachedAt: now });
+    }
   }
-  const user = await User.findById(payload.userId).select('_id username role badges isGuest lastActive createdAt');
+
   if (!user) return null;
   if (user.isGuest && isGuestInactive(user.lastActive, user.createdAt)) {
+    cache.delete(payload.userId);
     const { deleteUsersAndChats } = await import('@/lib/deleteUserData');
     await deleteUsersAndChats([user._id.toString()]);
     return null;

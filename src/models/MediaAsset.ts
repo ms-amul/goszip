@@ -16,7 +16,8 @@ const MediaAssetSchema = new mongoose.Schema({
   remoteUrl: { type: String, default: null },
   data: { type: Buffer, required: false },
   createdAt: { type: Date, default: Date.now, index: true },
-  expiresAt: { type: Date, required: true, expires: 0 },
+  expiresAt: { type: Date, required: true, index: true },
+  purgeAt: { type: Date, default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), expires: 0 },
 });
 
 MediaAssetSchema.index({ expiresAt: 1, createdAt: 1 });

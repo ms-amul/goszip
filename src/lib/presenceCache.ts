@@ -206,6 +206,7 @@ export async function getCachedUserRoster(excludeUserId: string) {
         const rows = (await User.find({})
           .select('_id username profileImage gender badges dateOfBirth role status lastActive')
           .sort({ username: 1 })
+          .limit(200)
           .lean()) as unknown as RawRosterUser[];
         const bots = await LiveBot.find({ userId: { $in: rows.map(row => row._id) } })
           .select('userId availability onlineUntil dailyStart dailyEnd timezone')

@@ -14,6 +14,7 @@ import LiveBot from '@/models/LiveBot';
 import User from '@/models/User';
 import { sanitizeReplyTo } from '@/lib/reply';
 import { sanitizeGameForClient, type ChatGameState } from '@/lib/games';
+import { isGameFinished } from '@/lib/gameStatus';
 import { serializeScribbleState } from '@/lib/scribble';
 import { hydrateMessageMedia, type StoredMediaMeta } from '@/lib/mediaStorage';
 import {
@@ -45,7 +46,107 @@ import { radioSessionEngine, type RadioCommand } from '@/lib/radioSessionEngine'
 export const REALTIME_MAX_PAYLOAD_BYTES = 1_500_000;
 const DEFAULT_POLL_INTERVAL_MS = 12_000;
 const ROOM_MEMBERSHIP_CACHE_MS = 20_000;
+const SHARED_POLL_CACHE_MS = 10_000;
+const SHARED_BROADCAST_CACHE_MS = 30_000;
 const liveMediaMaxBytes = 1_048_576;
+
+interface SharedCacheEntry<T> {
+  value: T;
+  cachedAt: number;
+}
+
+const globalSocketPollCache = globalThis as typeof globalThis & {
+  __goszipUserRoomsCache?: Map<string, SharedCacheEntry<unknown[]>>;
+  __goszipUserRoomsInflight?: Map<string, Promise<unknown[]>>;
+  __goszipRoomMsgsCache?: Map<string, SharedCacheEntry<unknown[]>>;
+  __goszipRoomMsgsInflight?: Map<string, Promise<unknown[]>>;
+  __goszipBroadcastsCache?: SharedCacheEntry<unknown[]> | null;
+  __goszipBroadcastsInflight?: Promise<unknown[]> | null;
+};
+
+async function getCoalescedMap<T>(
+  cache: Map<string, SharedCacheEntry<T>>,
+  inflight: Map<string, Promise<T>>,
+  key: string,
+  ttlMs: number,
+  loader: () => Promise<T>
+): Promise<T> {
+  const now = Date.now();
+  const hit = cache.get(key);
+  if (hit && now - hit.cachedAt < ttlMs) return hit.value;
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const promise = loader()
+    .then(value => {
+      if (cache.size > 1000) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key, { value, cachedAt: Date.now() });
+      return value;
+    })
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
+async function getSharedUserRooms(userId: string) {
+  const cache = (globalSocketPollCache.__goszipUserRoomsCache ??= new Map()) as Map<string, SharedCacheEntry<Array<Record<string, unknown>>>>;
+  const inflight = (globalSocketPollCache.__goszipUserRoomsInflight ??= new Map()) as Map<string, Promise<Array<Record<string, unknown>>>>;
+  return getCoalescedMap(cache, inflight, userId, ROOM_MEMBERSHIP_CACHE_MS, async () => {
+    const rooms = await ChatRoom.find({ members: userId, deletedAt: null })
+      .select('_id members isStaff roomType passwordHash passwordUpdatedAt passwordPasses scribble')
+      .lean();
+    return rooms as unknown as Array<Record<string, unknown>>;
+  });
+}
+
+function invalidateSharedUserRooms(userId: string) {
+  globalSocketPollCache.__goszipUserRoomsCache?.delete(userId);
+}
+
+async function getSharedRoomMessages(roomId: string, now: Date) {
+  const cache = (globalSocketPollCache.__goszipRoomMsgsCache ??= new Map()) as Map<string, SharedCacheEntry<Array<Record<string, unknown>>>>;
+  const inflight = (globalSocketPollCache.__goszipRoomMsgsInflight ??= new Map()) as Map<string, Promise<Array<Record<string, unknown>>>>;
+  return getCoalescedMap(cache, inflight, roomId, SHARED_POLL_CACHE_MS, async () => {
+    const rows = await ChatRoomMessage.find({
+      roomId,
+      sentAt: { $gte: new Date(now.getTime() - 120_000) },
+      expiresAt: { $gt: now },
+    })
+      .select('_id roomId senderId senderUsername anonymous text media game replyTo sentAt expiresAt')
+      .sort({ sentAt: 1, _id: 1 })
+      .limit(100)
+      .lean();
+    return rows as unknown as Array<Record<string, unknown>>;
+  });
+}
+
+async function getSharedAdminBroadcasts(now: Date) {
+  const cache = globalSocketPollCache.__goszipBroadcastsCache;
+  if (cache && now.getTime() - cache.cachedAt < SHARED_BROADCAST_CACHE_MS) {
+    return cache.value as Array<Record<string, unknown>>;
+  }
+  if (globalSocketPollCache.__goszipBroadcastsInflight) {
+    return globalSocketPollCache.__goszipBroadcastsInflight as Promise<Array<Record<string, unknown>>>;
+  }
+  const promise = AdminBroadcast.find({ expiresAt: { $gt: now } })
+    .sort({ _id: 1 })
+    .limit(10)
+    .lean()
+    .then(rows => {
+      const list = rows as unknown as Array<Record<string, unknown>>;
+      globalSocketPollCache.__goszipBroadcastsCache = { value: list, cachedAt: Date.now() };
+      return list;
+    })
+    .finally(() => {
+      globalSocketPollCache.__goszipBroadcastsInflight = null;
+    });
+  globalSocketPollCache.__goszipBroadcastsInflight = promise;
+  return promise;
+}
 
 const allowedMediaTypes = new Set([
   'image/jpeg', 'image/png', 'image/webp', 'image/gif',
@@ -105,6 +206,7 @@ export function attachRealtimeSocket(
   const lastGameSignatures = new Map<string, string>();
   const lastScribbleSignatures = new Map<string, string>();
   const knownGameTargets = new Map<string, { peerIds?: [string, string]; roomId?: string }>();
+  const unfinishedGameIds = new Set<string>();
   let cachedValidRooms: Array<{
     _id: mongoose.Types.ObjectId;
     roomType?: string;
@@ -283,7 +385,10 @@ export function attachRealtimeSocket(
                   if (!peer || rememberDeliveredId(peer, messageId)) {
                     const hydratedMedia = hydrateMessageMedia(stored.media as StoredMediaMeta | null);
                     const sanitizedGame = stored.game ? sanitizeGameForClient(stored.game as ChatGameState) : undefined;
-                    if (sanitizedGame) lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
+                    if (sanitizedGame) {
+                      lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
+                      if (!isGameFinished(sanitizedGame)) unfinishedGameIds.add(messageId);
+                    }
                     send(socket, { type: 'chat:message', message: {
                       id: messageId, senderId: stored.senderId.toString(), senderUsername: stored.senderUsername,
                       recipientId: stored.recipientId.toString(), text: stored.text || '',
@@ -319,10 +424,17 @@ export function attachRealtimeSocket(
               const activeUserId = user.id;
               const nowMs = now.getTime();
               if (nowMs - lastRoomsFetchAt >= ROOM_MEMBERSHIP_CACHE_MS || lastRoomsFetchAt === 0) {
-                const memberRooms = await ChatRoom.find({ members: user.id, deletedAt: null })
-                  .select('_id members isStaff roomType passwordHash passwordUpdatedAt passwordPasses scribble')
-                  .lean();
-                cachedValidRooms = memberRooms.filter(room => hasValidRoomPass(room, activeUserId));
+                const memberRooms = await getSharedUserRooms(user.id);
+                cachedValidRooms = (memberRooms as Array<{
+                  _id: mongoose.Types.ObjectId;
+                  members: mongoose.Types.ObjectId[];
+                  isStaff?: boolean;
+                  roomType?: string;
+                  passwordHash?: string;
+                  passwordUpdatedAt?: Date | null;
+                  passwordPasses?: Array<{ userId: mongoose.Types.ObjectId; grantedAt: Date }>;
+                  scribble?: Record<string, unknown> | null;
+                }>).filter(room => hasValidRoomPass(room, activeUserId));
                 lastRoomsFetchAt = nowMs;
               }
               const validRooms = cachedValidRooms;
@@ -343,18 +455,36 @@ export function attachRealtimeSocket(
                   send(socket, { type: 'room:scribble:status', roomId: rid, status: scribblePublic.status });
                 }
               }
-              const newRoomMessages = runSlowChecks && joinedRooms.length ? await ChatRoomMessage.find({
-                sentAt: { $gte: new Date(Math.max(lastRoomMessageAt.getTime() - 5_000, now.getTime() - 24 * 60 * 60 * 1000)) },
-                roomId: { $in: joinedRooms }, expiresAt: { $gt: now }
-              }).select('_id roomId senderId senderUsername anonymous text media game replyTo sentAt expiresAt')
-                .sort({ sentAt: 1, _id: 1 }).limit(100).lean() : [];
-              for (const stored of newRoomMessages) {
+              const newRoomMessages = runSlowChecks && joinedRooms.length
+                ? (await Promise.all(joinedRooms.map(rid => getSharedRoomMessages(rid.toString(), now))))
+                    .flat()
+                    .filter(m => {
+                      const sentAt = m.sentAt as Date | undefined;
+                      return !sentAt || sentAt.getTime() >= lastRoomMessageAt.getTime() - 5_000;
+                    })
+                : [];
+              for (const rawStored of newRoomMessages) {
+                const stored = rawStored as {
+                  _id: mongoose.Types.ObjectId;
+                  roomId: mongoose.Types.ObjectId;
+                  senderId: mongoose.Types.ObjectId;
+                  senderUsername: string;
+                  anonymous?: boolean;
+                  text?: string;
+                  media?: StoredMediaMeta | null;
+                  game?: ChatGameState | null;
+                  replyTo?: unknown;
+                  sentAt: Date;
+                };
                 const messageId = stored._id.toString();
                 if (stored.sentAt > lastRoomMessageAt) lastRoomMessageAt = stored.sentAt;
                 if (!peer || rememberDeliveredId(peer, messageId)) {
                   const hydratedMedia = hydrateMessageMedia(stored.media as StoredMediaMeta | null);
                   const sanitizedGame = stored.game ? sanitizeGameForClient(stored.game as ChatGameState) : undefined;
-                  if (sanitizedGame) lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
+                  if (sanitizedGame) {
+                    lastGameSignatures.set(messageId, JSON.stringify(sanitizedGame));
+                    if (!isGameFinished(sanitizedGame)) unfinishedGameIds.add(messageId);
+                  }
                   const isAnonymous = Boolean((stored as { anonymous?: boolean }).anonymous);
                   send(socket, { type: 'room:message', roomId: stored.roomId.toString(), message: {
                     id: messageId,
@@ -371,7 +501,7 @@ export function attachRealtimeSocket(
               }
 
               // Sync active/recent game move updates across workers or serverless instances
-              if (runSlowChecks || knownGameTargets.size > 0) {
+              if (runSlowChecks || unfinishedGameIds.size > 0) {
                 const [dmGames, roomGames] = await Promise.all([
                   ChatMessage.find({
                     $or: [{ senderId: user.id }, { recipientId: user.id }],
@@ -400,6 +530,8 @@ export function attachRealtimeSocket(
                   knownGameTargets.set(gid, { peerIds: [g.senderId.toString(), g.recipientId.toString()] });
                   const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
                   if (!sanitizedGame) continue;
+                  if (isGameFinished(sanitizedGame)) unfinishedGameIds.delete(gid);
+                  else unfinishedGameIds.add(gid);
                   const sig = JSON.stringify(sanitizedGame);
                   const prevSig = lastGameSignatures.get(gid);
                   lastGameSignatures.set(gid, sig);
@@ -429,6 +561,8 @@ export function attachRealtimeSocket(
                   knownGameTargets.set(gid, { roomId: g.roomId.toString() });
                   const sanitizedGame = g.game ? sanitizeGameForClient(g.game as ChatGameState) : undefined;
                   if (!sanitizedGame) continue;
+                  if (isGameFinished(sanitizedGame)) unfinishedGameIds.delete(gid);
+                  else unfinishedGameIds.add(gid);
                   const sig = JSON.stringify(sanitizedGame);
                   const prevSig = lastGameSignatures.get(gid);
                   lastGameSignatures.set(gid, sig);
@@ -456,22 +590,30 @@ export function attachRealtimeSocket(
                 for (const [gid, target] of knownGameTargets.entries()) {
                   if (target.peerIds && !activeDmGameIds.has(gid)) {
                     knownGameTargets.delete(gid);
+                    unfinishedGameIds.delete(gid);
                     lastGameSignatures.delete(gid);
                     send(socket, { type: 'chat:message:deleted', messageId: gid, peerIds: target.peerIds });
                   } else if (target.roomId && !activeRoomGameIds.has(gid)) {
                     knownGameTargets.delete(gid);
+                    unfinishedGameIds.delete(gid);
                     lastGameSignatures.delete(gid);
                     send(socket, { type: 'room:message:deleted', roomId: target.roomId, messageId: gid });
                   }
                 }
               }
               if (runSlowChecks) {
-                const newBroadcasts = await AdminBroadcast.find({
-                  _id: { $gt: lastBroadcastId },
-                  expiresAt: { $gt: now },
-                }).sort({ _id: 1 }).limit(10).lean();
-                for (const b of newBroadcasts) {
+                const allBroadcasts = await getSharedAdminBroadcasts(now);
+                const lastBroadcastTime = lastBroadcastId.getTimestamp().getTime();
+                for (const rawBroadcast of allBroadcasts) {
+                  const b = rawBroadcast as {
+                    _id: mongoose.Types.ObjectId;
+                    title?: string;
+                    body: string;
+                    sentByUsername: string;
+                    sentAt: Date;
+                  };
                   const bId = b._id.toString();
+                  if (b._id.getTimestamp().getTime() <= lastBroadcastTime && bId <= lastBroadcastId.toString()) continue;
                   lastBroadcastId = new mongoose.Types.ObjectId(bId);
                   if (!peer || rememberDeliveredId(peer, `broadcast:${bId}`)) {
                     send(socket, {
@@ -537,6 +679,7 @@ export function attachRealtimeSocket(
             localPeers.get(socketId)?.joinedRooms.add(message.roomId);
             presenceRegistry.setActiveRoom(socketId, message.roomId);
             lastRoomsFetchAt = 0;
+            invalidateSharedUserRooms(user.id);
             invalidatePresenceCache();
             const roomMeta = roomDoc as { roomType?: string; scribble?: Record<string, unknown> | null };
             if (roomMeta.roomType === 'scribble' && roomMeta.scribble) {
